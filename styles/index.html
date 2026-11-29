@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>しろちず 地図の見た目の候補</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI",sans-serif;color:#111;background:#fff;display:flex;flex-direction:column}
+header{flex:none;padding:calc(8px + env(safe-area-inset-top)) 12px 6px;border-bottom:1px solid #e3e3e6;background:#fff}
+h1{font-size:16px;margin:0 0 6px}
+#chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+#chips button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #d5d5da;background:#f3f3f4;font:inherit;font-size:14px;font-weight:700}
+#chips button.on{background:#111;color:#fff;border-color:#111}
+#note{font-size:13px;color:#555;margin-top:4px;min-height:2.6em}
+#wrap{flex:1;min-height:0;position:relative}
+#map{position:absolute;inset:0}
+#btns{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;z-index:2}
+#btns button{width:52px;height:48px;border-radius:24px;border:1px solid #d5d5da;background:#fff;font:inherit;font-weight:800;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+#btns button.on{background:#111;color:#fff}
+/* 一覧（?grid） */
+body.grid{display:block;height:auto}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:10px}
+.cell{border:1px solid #ddd;border-radius:10px;overflow:hidden}
+.cell .m{height:330px}
+.cell .t{font-size:15px;font-weight:800;padding:6px 10px 0}
+.cell .d{font-size:12px;color:#555;padding:0 10px 8px}
+</style>
+</head>
+<body>
+<header id="hd">
+  <h1>地図の見た目の候補（番号を押して切り替え）</h1>
+  <div id="chips"></div>
+  <div id="note"></div>
+</header>
+<div id="wrap"><div id="map"></div><div id="btns"><button id="b3d">3D</button><button id="bline" class="on">線</button></div></div>
+<div id="grid" hidden></div>
+<script src="maplibre-gl.js"></script>
+<script src="mapstyle.js"></script>
+<script>
+// 見本の歩いた線（東京駅のまわり）。l は通った回数の段階
+const DX=-0.1905,DY=0.0190;   // 見本の場所を吉祥寺・井の頭公園のあたりへずらす
+const seg=(pts,l)=>({type:"Feature",properties:{l},geometry:{type:"LineString",coordinates:pts.map(q=>[q[0]+DX,q[1]+DY])}});
+const TRACKS={type:"FeatureCollection",features:[
+  seg([[139.7640,35.6812],[139.7671,35.6813],[139.7702,35.6816],[139.7716,35.6826],[139.7738,35.6838]],2),
+  seg([[139.7738,35.6838],[139.7745,35.6858],[139.7741,35.6878],[139.7722,35.6893]],0),
+  seg([[139.7702,35.6816],[139.7705,35.6796],[139.7712,35.6776],[139.7733,35.6765]],1),
+  seg([[139.7640,35.6812],[139.7628,35.6832],[139.7622,35.6853]],0),
+]};
+const CENTER=[139.7690+DX,35.6826+DY],ZOOM=14.6;
+const q=new URLSearchParams(location.search);
+if(q.has("grid")){
+  document.body.classList.add("grid");document.getElementById("hd").hidden=true;document.getElementById("wrap").hidden=true;
+  const g=document.getElementById("grid");g.hidden=false;
+  const from=+(q.get("from")||0),to=+(q.get("to")||PALETTES.length),tilt=q.has("tilt");
+  PALETTES.slice(from,to).forEach((C,i)=>{
+    const c=document.createElement("div");c.className="cell";c.innerHTML='<div class="m" id="m'+i+'"></div><div class="t"></div><div class="d"></div>';
+    c.querySelector(".t").textContent=C.name;c.querySelector(".d").textContent=C.note;g.appendChild(c);
+    new maplibregl.Map({container:"m"+i,style:makePreviewStyle(C,tilt,TRACKS),center:CENTER,zoom:tilt?15.4:ZOOM,pitch:tilt?55:0,bearing:tilt?-20:0,interactive:false,attributionControl:false});
+  });
+}else{
+  let cur=0,tilt=false,line=true;
+  const map=new maplibregl.Map({container:"map",style:makePreviewStyle(PALETTES[0],false,TRACKS),center:CENTER,zoom:ZOOM,maxPitch:70,attributionControl:false});
+  map.addControl(new maplibregl.AttributionControl({compact:true}),"bottom-left");
+  const chips=document.getElementById("chips");
+  const apply=()=>{
+    const C=PALETTES[cur];map.setStyle(makePreviewStyle(C,tilt,line?TRACKS:{type:"FeatureCollection",features:[]}));
+    document.getElementById("note").textContent=C.name+"："+C.note;
+    [...chips.children].forEach((b,i)=>b.classList.toggle("on",i===cur));
+  };
+  PALETTES.forEach((C,i)=>{const b=document.createElement("button");b.textContent=C.name;b.onclick=()=>{cur=i;apply()};chips.appendChild(b)});
+  document.getElementById("b3d").onclick=e=>{tilt=!tilt;e.target.classList.toggle("on",tilt);map.easeTo({pitch:tilt?55:0,bearing:tilt?-20:0});apply()};
+  document.getElementById("bline").onclick=e=>{line=!line;e.target.classList.toggle("on",line);apply()};
+  apply();
+  // いまいる場所のまわりで見たいとき用（押したときだけ位置を使う）
+}
+</script>
+</body>
+</html>
