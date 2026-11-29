@@ -52,6 +52,10 @@ main.mapmode{overflow:hidden}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pinM{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);background:#ccc center/cover;cursor:pointer}
 .far .pinM{width:14px;height:14px;border-width:2px;background-image:none!important;background-color:var(--ink)}
+.plM{min-width:30px;height:30px;padding:0 7px;border-radius:15px;background:var(--panel);color:var(--ink);border:2.5px solid var(--acc);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer}
+.far .plM{display:none}
+a.btn{text-decoration:none;color:inherit}
+a.btn.main{color:var(--accInk)}
 .meM{width:20px;height:20px;border-radius:50%;background:#2878ff;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4)}
 .maplibregl-ctrl-top-left{top:4px;left:4px}
 .maplibregl-ctrl-attrib{font-size:11px}
@@ -203,6 +207,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
     </div>
   </section>
   <section id="v-log" class="view" hidden></section>
+  <section id="v-place" class="view" hidden></section>
   <section id="v-badge" class="view" hidden></section>
   <section id="v-set" class="view" hidden></section>
 </main>
@@ -210,6 +215,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
 <nav class="tabs" id="tabs">
   <button data-v="map" class="on"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>地図</button>
   <button data-v="log"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 12h14M5 19h9"/></svg>記録</button>
+  <button data-v="place"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0113 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>場所</button>
   <button data-v="badge"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/><path d="M8.5 13.5L7 21l5-2.5 5 2.5-1.5-7.5"/></svg>バッジ</button>
   <button data-v="set"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>設定</button>
 </nav>
@@ -321,13 +327,14 @@ const LS="shirochizu.v1";
 const PALETTE=[["朱","#d63209"],["群青","#1d4ed8"],["緑","#0a8f5b"],["紫","#7c3aed"],["桃","#e11d74"],["橙","#c96a00"],["水","#0e7490"],["墨","#111113"]];
 const MODE_NAME=["徒歩","自転車","乗り物"];
 const THEMES=["auto","light","dark"];
-function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,tilt:false,lastBackup:0,firstUse:Date.now(),view:null}}
+function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,tilt:false,skip:[],lastBackup:0,firstUse:Date.now(),view:null}}
 function cleanSettings(o){
   const d=defaults(); if(!o||typeof o!=="object")return d;
   if(THEMES.includes(o.theme))d.theme=o.theme;
   if(Array.isArray(o.colors))for(let i=0;i<3;i++)if(/^#[0-9a-f]{6}$/i.test(o.colors[i]))d.colors[i]=o.colors[i];
   if(Array.isArray(o.count)){d.count[1]=!!o.count[1];d.count[2]=!!o.count[2]}
   d.border=!!o.border;d.tilt=!!o.tilt;
+  if(Array.isArray(o.skip))d.skip=o.skip.filter(k=>Array.isArray(k)&&Number.isFinite(k[0])&&Number.isFinite(k[1])).slice(-300).map(k=>[k[0],k[1]]);
   if(Number.isFinite(o.lastBackup))d.lastBackup=o.lastBackup;
   if(Number.isFinite(o.firstUse))d.firstUse=o.firstUse;
   if(o.view&&[o.view.cx,o.view.cy,o.view.z].every(Number.isFinite))d.view={cx:clamp(o.view.cx,0,1),cy:clamp(o.view.cy,0,1),z:clamp(o.view.z,3,19.5)};
@@ -361,10 +368,10 @@ try{matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>appl
 
 /* ===== 保存（IndexedDB） ===== */
 let db=null;
-const mem={walks:new Map(),pins:new Map()};
+const mem={walks:new Map(),pins:new Map(),places:new Map()};
 function openDB(){return new Promise(res=>{try{
-  const r=indexedDB.open("shirochizu",1);
-  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("walks"))d.createObjectStore("walks",{keyPath:"id"});if(!d.objectStoreNames.contains("pins"))d.createObjectStore("pins",{keyPath:"id"})};
+  const r=indexedDB.open("shirochizu",2);
+  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("walks"))d.createObjectStore("walks",{keyPath:"id"});if(!d.objectStoreNames.contains("pins"))d.createObjectStore("pins",{keyPath:"id"});if(!d.objectStoreNames.contains("places"))d.createObjectStore("places",{keyPath:"id"})};
   r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null);
 }catch(e){res(null)}})}
 function tx(store,mode,fn){return new Promise((res,rej)=>{
@@ -481,6 +488,7 @@ function recomputeAll(){
     for(let i=0;i<n;i++)lv[i]=counted(md[i])?lvOf(cells.get(cellOf(p[i][0],p[i][1]))||1):0;
   }
   computeBadges();
+  computeStays();
   $("topInfo").innerHTML=TOTAL.n?"開拓 "+fmtDistT(TOTAL.nd):"";
   setTracks();
 }
@@ -604,7 +612,7 @@ function labelLayers(C){
   return[
     {id:"lb-water",type:"symbol",source:src,"source-layer":"water_name",minzoom:9,layout:{...text(12),"text-font":["Noto Sans Italic"]},paint:tp(C.waterLabel)},
     {id:"lb-road",type:"symbol",source:src,"source-layer":"transportation_name",minzoom:14,layout:{...text(11),"symbol-placement":"line","symbol-spacing":320},paint:tp()},
-    {id:"lb-poi",type:"symbol",source:src,"source-layer":"poi",minzoom:15.5,filter:["<=",["get","rank"],12],layout:text(11),paint:tp()},
+    {id:"lb-poi",type:"symbol",source:src,"source-layer":"poi",minzoom:15,filter:["<=",["get","rank"],["step",["zoom"],8,16,18,17,40,18,9999]],layout:{...text(11),"text-padding":3},paint:tp()},
     {id:"lb-station",type:"symbol",source:src,"source-layer":"poi",minzoom:12,filter:clsIn(["railway"]),layout:{...text(12,true),"text-padding":4},paint:tp()},
     {id:"lb-hood",type:"symbol",source:src,"source-layer":"place",minzoom:13,filter:clsIn(["suburb","neighbourhood","quarter"]),layout:text(12),paint:tp()},
     {id:"lb-village",type:"symbol",source:src,"source-layer":"place",minzoom:10,filter:clsIn(["village","hamlet"]),layout:text(12),paint:tp()},
@@ -686,6 +694,7 @@ function refresh(){
     const m=new maplibregl.Marker({element:el}).setLngLat([p.lon,p.lat]).addTo(map);m._p=p;pinMarkers.set(p.id,m);
   }
   for(const [id,m] of pinMarkers)if(!ids.has(id)){m.remove();pinMarkers.delete(id)}
+  syncPlaceM();
 }
 // 2本指でひねる回転はいつでも受け付ける。傾きを指で変えられるのは 3D のときだけ
 function tiltControls(){
@@ -713,6 +722,7 @@ function initMap(){
   map.on("moveend",()=>{const c=map.getCenter();S.view={cx:MX(c.lng),cy:MY(c.lat),z:map.getZoom()+1};saveS()});
   map.on("zoom",()=>vm.classList.toggle("far",map.getZoom()<10));
   map.on("rotate",showNorth);
+  map.on("click",onMapClick);
   map.on("error",()=>{});   // 通信がないときのタイルの失敗などは、画面に出さない
   vm.classList.toggle("far",map.getZoom()<10);
 }
@@ -837,11 +847,14 @@ async function stopRec(){
   showSummary(w,[...badges.keys()].filter(c=>!before.has(c)));
 }
 function showSummary(w,newCodes){
+  const cands=CANDS.filter(c=>c.stays.some(x=>x.w===w.id));
   let b="";
   if(newCodes.length)b='<h2>新しいバッジ</h2><div class="badges">'+newCodes.map(c=>{const a=AREAS[badges.get(c).idx];return'<div class="badge">'+badgeSvg(a,lineColor(0))+'<div class="n">'+esc(a.name)+'</div><div class="d">'+esc(PREFS[a.pi])+'</div></div>'}).join("")+"</div>";
   openSheet('<div class="shead"><b>おつかれさまでした</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
     '<div class="grid3"><div class="card"><div class="k">時間</div><div class="v">'+fmtDur((w.end-w.start)/1000)+'</div></div><div class="card"><div class="k">距離</div><div class="v">'+fmtDist(w._dist)+'</div></div><div class="card"><div class="k">開拓</div><div class="v">'+fmtDist(w._nd)+"</div></div></div>"+b+
-    '<div class="btnrow"><button class="btn main wide" data-close>地図にもどる</button></div>');
+    (cands.length?'<h2>とどまった場所</h2><div class="card">5分以上とどまった場所が '+cands.length+' か所あります。いつも行く場所として登録しますか？<div class="btnrow"><button class="btn main wide" id="smPlaces">登録する</button></div></div>':"")+
+    '<div class="btnrow"><button class="btn'+(cands.length?"":" main")+' wide" data-close>地図にもどる</button></div>');
+  sheet.onclick=e=>{if(e.target.closest("#smPlaces"))askPlaces(cands)};
 }
 $("recBtn").onclick=()=>{if(rec){if(confirm("記録を終えますか？"))stopRec()}else startRec()};
 $("bLocate").onclick=()=>{
@@ -909,20 +922,21 @@ async function importFiles(files){
     await dbPut("walks",storeWalk(w));prep(w);walks.push(w);ok++;lastW=w;
   }
   if(ok){recomputeAll();if(lastW)fitMap(lastW._bb);renderView()}
-  toast((ok?ok+"件を取り込みました":dup&&!bad?"すべて取り込みずみでした":"取り込めるファイルがありませんでした")+(dup&&(ok||bad)?"（"+dup+"件は取り込みずみ）":"")+(bad?"（"+bad+"件は読めませんでした）":""));
+  const impMsg=(ok?ok+"件を取り込みました":dup&&!bad?"すべて取り込みずみでした":"取り込めるファイルがありませんでした")+(dup&&(ok||bad)?"（"+dup+"件は取り込みずみ）":"")+(bad?"（"+bad+"件は読めませんでした）":"");
+  if(ok&&CANDS.length)toast(impMsg+"。とどまった場所が "+CANDS.length+" か所あります","場所を登録",()=>askPlaces(CANDS.slice(0,8)));else toast(impMsg);
 }
 $("fGpx").onchange=e=>{const fs=[...e.target.files];e.target.value="";if(fs.length)importFiles(fs)};
 
 /* ===== 画面の切り替え ===== */
 let cur="map";
-const TITLES={map:"しろちず",log:"記録",badge:"バッジ",set:"設定"};
+const TITLES={map:"しろちず",log:"記録",place:"場所",badge:"バッジ",set:"設定"};
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b)showView(b.dataset.v)});
 function showView(v){
-  cur=v;for(const k of ["map","log","badge","set"])$("v-"+k).hidden=k!==v;
+  cur=v;for(const k of ["map","log","place","badge","set"])$("v-"+k).hidden=k!==v;
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   $("ttl").textContent=TITLES[v];$("main").classList.toggle("mapmode",v==="map");$("main").scrollTop=0;renderView();
 }
-function renderView(){if(cur==="map")mapShown();else if(cur==="log")renderLog();else if(cur==="badge")renderBadges();else renderSet()}
+function renderView(){if(cur==="map")mapShown();else if(cur==="log")renderLog();else if(cur==="place")renderPlaces();else if(cur==="badge")renderBadges();else renderSet()}
 function weekStart(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()}
 let logLimit=50;
 function modeDots(w){let s="";for(let m=0;m<3;m++)if(w._by&&w._by[m]>30)s+='<i style="background:'+lineColor(m)+'"></i>';return'<span class="dots">'+s+"</span>"}
@@ -1016,7 +1030,7 @@ function renderSet(){
   h+="<h2>地図</h2>"+'<div class="list"><button class="row" data-border><div class="grow">市区町村の境界をうすく出す</div><span class="tog'+(S.border?" on":"")+'"></span></button></div>';
   h+="<h2>バックアップ</h2>"+'<div class="card"><div>記録はこの iPhone の中だけにあります。ホーム画面のアイコンを消すと、記録も消えます。</div><div class="note" style="margin-left:0">最後のバックアップ：'+(S.lastBackup?fmtDate(S.lastBackup,true):"まだ")+'</div><div class="btnrow"><button class="btn main wide" id="stSave">バックアップを保存</button><button class="btn wide" id="stLoad">バックアップから戻す</button></div></div>';
   h+="<h2>取り込み</h2>"+'<div class="card"><div>ほかのアプリで記録した GPX・TCX ファイルを、白地図に描きます。</div><div class="btnrow"><button class="btn wide" id="stImport">GPX を取り込む</button></div></div>';
-  h+="<h2>出典</h2>"+'<div class="card" style="font-size:13px;color:var(--sub)">市区町村の境界：「国土数値情報（行政区域データ）」（国土交通省）を加工して作成。加工データの配布元はスマートニュース メディア研究所（japan-topography）。<br>答え合わせの地図：OpenFreeMap © OpenMapTiles Data from OpenStreetMap<br>地図の描画：MapLibre GL JS<br>答え合わせの写真：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">地理院タイル</a>（国土地理院）</div>';
+  h+="<h2>出典</h2>"+'<div class="card" style="font-size:13px;color:var(--sub)">市区町村の境界：「国土数値情報（行政区域データ）」（国土交通省）を加工して作成。加工データの配布元はスマートニュース メディア研究所（japan-topography）。<br>答え合わせの地図：OpenFreeMap © OpenMapTiles Data from OpenStreetMap<br>地図の描画：MapLibre GL JS<br>店や施設の情報：OpenStreetMap（OpenFreeMap のタイルと Overpass API）。店の詳細や場所の候補を探すとき、その場所の座標だけを送ります<br>答え合わせの写真：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">地理院タイル</a>（国土地理院）</div>';
   h+='<div class="note">記録 '+walks.length+"件・写真ピン "+pins.length+"件"+(db?"":"　※この端末では保存の仕組みが使えず、閉じると記録が消えます")+"</div>";
   const el=$("v-set");el.innerHTML=h;
   el.onclick=e=>{
@@ -1030,7 +1044,7 @@ function renderSet(){
 }
 async function backupSave(){
   if(rec){toast("記録を終えてからバックアップしてください");return}
-  let data;try{data=JSON.stringify({app:"shirochizu",v:1,at:Date.now(),settings:S,walks:walks.map(storeWalk),pins:await dbAll("pins")})}catch(e){toast("バックアップを作れませんでした");return}
+  let data;try{data=JSON.stringify({app:"shirochizu",v:1,at:Date.now(),settings:S,walks:walks.map(storeWalk),pins:await dbAll("pins"),places:places.map(storePlace)})}catch(e){toast("バックアップを作れませんでした");return}
   const d=new Date(),name="shirochizu-"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".json";
   const done=()=>{S.lastBackup=Date.now();saveS();if(cur==="set")renderSet()};
   try{
@@ -1051,11 +1065,12 @@ $("fBackup").onchange=async e=>{
   if(!o||o.app!=="shirochizu"||!Array.isArray(o.walks)){toast("しろちずのバックアップではありません");return}
   if(rec){toast("記録を終えてから戻してください");return}
   const ws=o.walks.map(cleanWalk).filter(Boolean),ps=(Array.isArray(o.pins)?o.pins:[]).map(cleanPin).filter(Boolean);
+  const pl=(Array.isArray(o.places)?o.places:[]).map(cleanPlace).filter(Boolean);
   const seen=new Set(),ws2=ws.filter(w=>!seen.has(w.id)&&seen.add(w.id));
-  if(!confirm("今の記録（"+walks.length+"件）を、バックアップの内容（さんぽ "+ws2.length+"件・写真ピン "+ps.length+"件）に置き換えます。よろしいですか？"))return;
+  if(!confirm("今の記録（"+walks.length+"件）を、バックアップの内容（さんぽ "+ws2.length+"件・写真ピン "+ps.length+"件・場所 "+pl.length+"か所）に置き換えます。よろしいですか？"))return;
   try{
-    await dbClear("walks");await dbClear("pins");
-    for(const w of ws2)await dbPut("walks",storeWalk(w));for(const p of ps)await dbPut("pins",p);
+    await dbClear("walks");await dbClear("pins");await dbClear("places");
+    for(const w of ws2)await dbPut("walks",storeWalk(w));for(const p of ps)await dbPut("pins",p);for(const x of pl)await dbPut("places",storePlace(x));
   }catch(_){toast("戻す途中で失敗しました");}
   const keepBackup=Date.now();S=cleanSettings(o.settings);S.lastBackup=keepBackup;saveS();
   await loadAll();applyTheme();renderView();toast("バックアップから戻しました");
@@ -1205,6 +1220,262 @@ $("rpSave").onclick=async()=>{
   const a=document.createElement("a");a.href=URL.createObjectURL(RP.blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
 };
 
+/* ===== 店や施設の情報（OpenStreetMap を Overpass API で引く） ===== */
+const KIND={cafe:"カフェ",restaurant:"レストラン",fast_food:"ファストフード",bar:"バー",pub:"居酒屋・パブ",food_court:"フードコート",ice_cream:"アイス",
+  convenience:"コンビニ",supermarket:"スーパー",grocery:"スーパー",bakery:"パン屋",books:"本屋",clothes:"服屋",clothing_store:"服屋",hairdresser:"美容室",pharmacy:"薬局",chemist:"ドラッグストア",
+  hospital:"病院",clinic:"クリニック",doctors:"クリニック",dentist:"歯科",veterinary:"動物病院",bank:"銀行",post_office:"郵便局",post:"郵便局",school:"学校",university:"大学",college:"学校",kindergarten:"幼稚園・保育園",library:"図書館",
+  park:"公園",garden:"庭園",playground:"遊び場",pitch:"運動場",stadium:"スタジアム",swimming_pool:"プール",sports_centre:"スポーツ施設",fitness_centre:"ジム",
+  place_of_worship:"寺社・教会",station:"駅",railway:"駅",bus_station:"バスターミナル",bus:"バス停",hotel:"ホテル",lodging:"宿",guest_house:"宿",hostel:"宿",museum:"博物館",attraction:"名所",viewpoint:"展望スポット",artwork:"アート",
+  parking:"駐車場",fuel:"ガソリンスタンド",cinema:"映画館",theatre:"劇場",karaoke_box:"カラオケ",nightclub:"クラブ",townhall:"役所",town_hall:"役所",police:"警察",fire_station:"消防署",toilets:"トイレ",
+  department_store:"デパート",mall:"ショッピングモール",florist:"花屋",laundry:"クリーニング",dry_cleaning:"クリーニング",electronics:"家電",furniture:"家具",shoes:"靴屋",bicycle:"自転車店",car:"車",
+  confectionery:"菓子店",pastry:"菓子店",butcher:"精肉店",greengrocer:"八百屋",seafood:"魚屋",alcohol:"酒屋",alcohol_shop:"酒屋",tea:"お茶",coffee:"コーヒー",variety_store:"雑貨",stationery:"文具",toys:"おもちゃ",optician:"眼鏡店",
+  mobile_phone:"携帯ショップ",beauty:"美容",massage:"マッサージ",pet:"ペットショップ",shop:"店",office:"事務所",historic:"史跡",castle:"城",monument:"記念碑",cemetery:"墓地",golf:"ゴルフ場",zoo:"動物園",aquarium:"水族館",theme_park:"遊園地"};
+function kindOf(t){
+  if(!t)return"";
+  if(t.amenity==="place_of_worship")return t.religion==="shinto"?"神社":t.religion==="buddhist"?"寺":"寺社・教会";
+  const v=t.amenity||t.shop||t.tourism||t.leisure||t.railway||(t.office?"office":"")||(t.historic?"historic":"");
+  return KIND[v]||(t.shop?"店":"");
+}
+const CUISINE={coffee_shop:"コーヒー",ramen:"ラーメン",sushi:"寿司",japanese:"和食",chinese:"中華",italian:"イタリアン",burger:"ハンバーガー",pizza:"ピザ",curry:"カレー",udon:"うどん",soba:"そば",noodle:"麺",yakiniku:"焼肉",yakitori:"焼き鳥",
+  indian:"インド料理",korean:"韓国料理",french:"フレンチ",thai:"タイ料理",cake:"ケーキ",donut:"ドーナツ",sandwich:"サンドイッチ",chicken:"チキン",seafood:"海鮮",steak:"ステーキ",okonomiyaki:"お好み焼き",tempura:"天ぷら",tonkatsu:"とんかつ",gyoza:"餃子",donburi:"丼",beef_bowl:"牛丼",tea:"お茶",ice_cream:"アイス",bubble_tea:"タピオカ",vietnamese:"ベトナム料理",spanish:"スペイン料理",mexican:"メキシコ料理",american:"アメリカ料理",pasta:"パスタ",crepe:"クレープ",kebab:"ケバブ"};
+const cuisineOf=t=>String(t.cuisine||"").split(";").map(x=>CUISINE[x.trim()]).filter(Boolean).join("・");
+// 営業時間は OpenStreetMap の書き方（Mo-Fr 09:00-18:00 など）なので、曜日だけ日本語にする
+const hoursJa=h=>String(h).replace(/24\/7/g,"24時間").replace(/\bMo\b/g,"月").replace(/\bTu\b/g,"火").replace(/\bWe\b/g,"水").replace(/\bTh\b/g,"木").replace(/\bFr\b/g,"金").replace(/\bSa\b/g,"土").replace(/\bSu\b/g,"日").replace(/\bPH\b/g,"祝").replace(/\boff\b/g,"休み").replace(/;\s*/g,"／");
+function addrOf(t){
+  if(t["addr:full"])return t["addr:full"];
+  const s=["addr:province","addr:county","addr:city","addr:suburb","addr:quarter","addr:neighbourhood","addr:block_number","addr:housenumber"].map(k=>t[k]||"").join("");
+  return s?(t["addr:postcode"]?"〒"+t["addr:postcode"]+" ":"")+s:"";
+}
+function siteOf(t){
+  let u=t.website||t["contact:website"]||t.url||"";u=String(u).split(";")[0].trim();if(!u)return"";
+  if(!/^https?:\/\//i.test(u))u="https://"+u;
+  try{const x=new URL(u);return x.protocol==="https:"||x.protocol==="http:"?x.href:""}catch(e){return""}
+}
+// 近くの名前つきの店や施設を、近い順に返す。通信できなければ null。
+// 答え合わせの地図と同じデータ（OpenFreeMap のベクトルタイル）を自分で読む。公開の検索サーバーより速くて安定している
+let tileTpl=null;
+function rdVar(o){let r=0,m=1,b;do{b=o.u[o.p++];r+=(b&127)*m;m*=128}while(b&128);return r}
+function eachField(o,end,fn){
+  while(o.p<end){
+    const k=rdVar(o),f=Math.floor(k/8),w=k&7;
+    if(w===0)fn(f,w,rdVar(o));
+    else if(w===2){const l=rdVar(o),a=o.p;fn(f,w,a,a+l);o.p=a+l}
+    else if(w===5)o.p+=4;else if(w===1)o.p+=8;else return;
+  }
+}
+const unzig=v=>v%2?-(v+1)/2:v/2;
+// ベクトルタイル（MVT）の poi レイヤーから、名前と種類と位置を取り出す
+function decodePoi(buf,z,x,y){
+  const u=new Uint8Array(buf),td=new TextDecoder(),out=[];
+  eachField({u,p:0},u.length,(f,w,a,b)=>{
+    if(f!==3||w!==2)return;
+    const L={name:"",keys:[],vals:[],feats:[],extent:4096};
+    eachField({u,p:a},b,(f2,w2,c,d)=>{
+      if(f2===1&&w2===2)L.name=td.decode(u.subarray(c,d));else if(f2===2&&w2===2)L.feats.push([c,d]);
+      else if(f2===3&&w2===2)L.keys.push(td.decode(u.subarray(c,d)));else if(f2===4&&w2===2)L.vals.push([c,d]);else if(f2===5&&w2===0)L.extent=c;
+    });
+    if(L.name!=="poi")return;
+    const str=i=>{const r=L.vals[i];let v=null;if(r)eachField({u,p:r[0]},r[1],(f3,w3,c,d)=>{if(f3===1&&w3===2)v=td.decode(u.subarray(c,d))});return v};
+    for(const [c,d] of L.feats){
+      let tags=null,geo=null,type=0;
+      eachField({u,p:c},d,(f3,w3,e,g)=>{if(f3===2&&w3===2)tags=[e,g];else if(f3===4&&w3===2)geo=[e,g];else if(f3===3&&w3===0)type=e});
+      if(type!==1||!tags||!geo)continue;
+      const pr={},o={u,p:tags[0]};
+      while(o.p<tags[1]){const k=L.keys[rdVar(o)],vi=rdVar(o);if(k==="name"||k==="name:ja"||k==="class"||k==="subclass")pr[k]=str(vi)}
+      const nm=pr["name:ja"]||pr.name;if(!nm)continue;
+      const go={u,p:geo[0]};rdVar(go);const px=unzig(rdVar(go)),py=unzig(rdVar(go)),n=Math.pow(2,z);
+      out.push({name:nm,rawName:pr.name||nm,lon:LON((x+px/L.extent)/n),lat:LAT((y+py/L.extent)/n),kind:KIND[pr.subclass]||KIND[pr.class]||""});
+    }
+  });
+  return out;
+}
+async function fetchT(url,opt,ms){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms);try{return await fetch(url,{...opt,signal:ac.signal})}finally{clearTimeout(tm)}}
+async function nearby(lat,lon,r){
+  try{
+    if(!tileTpl){const res=await fetchT("https://tiles.openfreemap.org/planet",{},9000);if(!res.ok)return null;const j=await res.json();if(!j||!Array.isArray(j.tiles)||!j.tiles[0])return null;tileTpl=j.tiles[0]}
+    const z=14,n=Math.pow(2,z),fx=MX(lon)*n,fy=MY(lat)*n,x=Math.floor(fx),y=Math.floor(fy),tr=r/(40075016*Math.cos(lat*RAD)/n);
+    const xs=[x],ys=[y];if(fx-x<tr)xs.push(x-1);if(x+1-fx<tr)xs.push(x+1);if(fy-y<tr)ys.push(y-1);if(y+1-fy<tr)ys.push(y+1);
+    const out=[];
+    for(const tx of xs)for(const ty of ys){
+      const res=await fetchT(tileTpl.replace("{z}",z).replace("{x}",tx).replace("{y}",ty),{},12000);
+      if(res.status===204||res.status===404)continue;if(!res.ok)return null;
+      for(const o of decodePoi(await res.arrayBuffer(),z,tx,ty)){o.d=hav(lat,lon,o.lat,o.lon);if(o.d<=r)out.push(o)}
+    }
+    out.sort((a,b)=>a.d-b.d);const seen=new Set();
+    return out.filter(o=>!seen.has(o.name)&&seen.add(o.name));
+  }catch(e){return null}
+}
+// 住所・営業時間・公式サイトなどの細かい情報は、OpenStreetMap の検索サーバー（Overpass）に聞く。
+// 公開のサーバーは混んで返ってこないことがあるので、いくつかに同時に聞いて、最初に返ったものを使う。
+// 戻り値：見つかれば情報、見つからなければ null、どこも返ってこなければ undefined
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter","https://overpass.private.coffee/api/interpreter"];
+async function osmTags(name,lat,lon){
+  const q="[out:json][timeout:8];nwr(around:45,"+lat.toFixed(6)+","+lon.toFixed(6)+')["name"];out tags center 60;';
+  const ask=async u=>{const res=await fetchT(u,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q)},12000);if(!res.ok)throw new Error("ng");const j=await res.json();if(!j||!Array.isArray(j.elements))throw new Error("ng");return j.elements};
+  let els;try{els=await Promise.any(OVERPASS.map(ask))}catch(e){return undefined}
+  const list=[];
+  for(const e of els){
+    const t=e.tags;if(!t||!t.name)continue;
+    const la=e.lat!=null?e.lat:e.center&&e.center.lat,lo=e.lon!=null?e.lon:e.center&&e.center.lon;if(!Number.isFinite(la)||!Number.isFinite(lo))continue;
+    list.push({names:[t["name:ja"],t.name,t["name:en"],t.brand].filter(Boolean),d:hav(lat,lon,la,lo),tags:t});
+  }
+  list.sort((a,b)=>a.d-b.d);
+  const hit=list.find(o=>o.names.includes(name))||list.find(o=>o.names.some(x=>x.includes(name)||name.includes(x)));
+  return hit?hit.tags:null;
+}
+// 地図の上の名前を押したとき
+function onMapClick(e){
+  if(answer!==1||!map)return;
+  const ids=["lb-poi","lb-station"].filter(id=>map.getLayer(id));if(!ids.length)return;
+  const p=e.point,fs=map.queryRenderedFeatures([[p.x-14,p.y-14],[p.x+14,p.y+14]],{layers:ids});
+  const f=fs.find(f=>f.properties&&(f.properties["name:ja"]||f.properties.name));if(!f)return;
+  const c=f.geometry&&f.geometry.type==="Point"?f.geometry.coordinates:[e.lngLat.lng,e.lngLat.lat];
+  openPoi(f.properties["name:ja"]||f.properties.name,c[1],c[0],KIND[f.properties.subclass]||KIND[f.properties.class]||"");
+}
+let poiTok=0;
+async function openPoi(name,lat,lon,kind){
+  const tok=++poiTok,g="https://www.google.com/maps/search/"+encodeURIComponent(name)+"/@"+lat.toFixed(6)+","+lon.toFixed(6)+",18z",w="https://www.google.com/search?q="+encodeURIComponent(name);
+  const reg=placeOf(lat,lon);
+  openSheet('<div class="shead"><b>'+esc(name)+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<div class="note" style="margin:0 0 10px" id="poiKind">'+esc(kind)+'</div>'+
+    '<div class="list" id="poiRows"><div class="row"><div class="grow s">くわしい情報を探しています…（10秒ほどかかることがあります）</div></div></div>'+
+    '<div class="btnrow" id="poiSite"></div>'+
+    '<div class="btnrow"><a class="btn wide" href="'+esc(g)+'" target="_blank" rel="noopener">Google マップ</a><a class="btn wide" href="'+esc(w)+'" target="_blank" rel="noopener">Web 検索</a></div>'+
+    '<div class="btnrow">'+(reg?'<button class="btn wide" id="poiPlace">登録ずみ：'+esc(reg.name)+"（"+reg._v.length+"回）</button>":'<button class="btn wide" id="poiReg">いつも行く場所に登録</button>')+"</div>"+
+    '<div class="note">情報は OpenStreetMap のものです。入っていない項目や、古い内容のことがあります。</div>');
+  sheet.onclick=e=>{
+    if(e.target.closest("#poiReg")){addPlace({name,lat,lon,kind:($("poiKind")||{}).textContent||kind,src:"poi"});closeSheet();toast("「"+name+"」を登録しました")}
+    else if(e.target.closest("#poiPlace")){openPlace(reg.id)}
+  };
+  const t=await osmTags(name,lat,lon);if(tok!==poiTok||!$("poiRows"))return;
+  if(!t){$("poiRows").innerHTML='<div class="row"><div class="grow s">'+(t===null?"地図データに、くわしい情報が入っていませんでした。":"情報のサーバーが混んでいて、くわしい情報を取れませんでした。下のボタンから調べられます。")+"</div></div>";return}
+  const rows=[],k2=kindOf(t);
+  const cu=cuisineOf(t);if(k2)$("poiKind").textContent=k2+(cu?"（"+cu+"）":"");
+  const a=addrOf(t);if(a)rows.push(["住所",esc(a)]);
+  if(t.opening_hours)rows.push(["営業時間",esc(hoursJa(t.opening_hours))]);
+  const tel=t.phone||t["contact:phone"];if(tel)rows.push(["電話",'<a href="tel:'+esc(String(tel).replace(/[^0-9+]/g,""))+'" style="color:inherit">'+esc(tel)+"</a>"]);
+  if(t.wheelchair==="yes")rows.push(["車いす","入れます"]);
+  $("poiRows").innerHTML=rows.length?rows.map(r=>'<div class="row" style="align-items:flex-start"><div class="s" style="width:5em;flex:none">'+r[0]+'</div><div class="grow" style="word-break:break-word;-webkit-user-select:text;user-select:text">'+r[1]+"</div></div>").join(""):'<div class="row"><div class="grow s">住所や営業時間は、地図データに入っていませんでした。</div></div>';
+  const site=siteOf(t);if(site)$("poiSite").innerHTML='<a class="btn main wide" href="'+esc(site)+'" target="_blank" rel="noopener">公式サイトを開く</a>';
+}
+
+/* ===== いつも行く場所 ===== */
+let places=[],STAYS=[],CANDS=[];
+const STAY_SEC=300,STAY_R=50,PLACE_R=70;   // 5分以上・半径50m以内にとどまったら1回。登録した場所の半径は70m
+function cleanPlace(p){
+  if(!p||typeof p!=="object")return null;const la=+p.lat,lo=+p.lon;
+  if(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180)return null;
+  const name=typeof p.name==="string"?p.name.trim().slice(0,40):"";if(!name)return null;
+  return{id:typeof p.id==="string"&&p.id?p.id:uid(),name,lat:la,lon:lo,kind:typeof p.kind==="string"?p.kind.slice(0,20):"",t:Number.isFinite(+p.t)?+p.t:Date.now(),src:typeof p.src==="string"?p.src.slice(0,10):"manual",_v:[]};
+}
+const storePlace=p=>({id:p.id,name:p.name,lat:p.lat,lon:p.lon,kind:p.kind,t:p.t,src:p.src});
+// 記録の中から、とどまった場所を探す（何度呼んでも同じ結果になる）
+function computeStays(){
+  STAYS=[];
+  for(const w of walks){
+    const p=w.pts,n=p.length;if(!p[0][2]||!p[n-1][2])continue;
+    let i=0;
+    while(i<n-1){
+      let j=i+1,sx=p[i][0],sy=p[i][1],c=1;
+      while(j<n&&!p[j][3]&&hav(p[i][0],p[i][1],p[j][0],p[j][1])<=STAY_R){sx+=p[j][0];sy+=p[j][1];c++;j++}
+      // 半径の外に出た時刻まで。記録が飛んだ所（別の区間）と、記録の終わりは、その手前の時刻で数える
+      let tEnd=j<n&&!p[j][3]?p[j][2]:p[j-1][2];
+      if(j>=n&&w.src==="gps")tEnd=Math.max(tEnd,Math.round(w.end/1000));
+      if(tEnd-p[i][2]>=STAY_SEC){STAYS.push({lat:sx/c,lon:sy/c,t0:p[i][2]*1000,t1:tEnd*1000,w:w.id});i=j}else i++;
+    }
+  }
+  STAYS.sort((a,b)=>a.t0-b.t0);
+  computePlaces();
+}
+function placeOf(lat,lon){let best=null,bd=1e9;for(const pl of places){const d=hav(lat,lon,pl.lat,pl.lon);if(d<=PLACE_R&&d<bd){bd=d;best=pl}}return best}
+const isSkipped=s=>S.skip.some(k=>hav(k[0],k[1],s.lat,s.lon)<=PLACE_R);
+// とどまった記録を、登録した場所に振り分ける。どこにも当たらないものは「候補」にまとめる
+function computePlaces(){
+  for(const pl of places)pl._v=[];
+  CANDS=[];
+  for(const s of STAYS){
+    const pl=placeOf(s.lat,s.lon);
+    if(pl){const v=pl._v,l=v[v.length-1];if(l&&s.t0-l.t1<30*60000)l.t1=Math.max(l.t1,s.t1);else v.push({t0:s.t0,t1:s.t1})}   // 30分以内に戻ったら同じ1回
+    else if(!isSkipped(s)){let c=CANDS.find(c=>hav(c.lat,c.lon,s.lat,s.lon)<=PLACE_R);if(!c){c={lat:s.lat,lon:s.lon,stays:[]};CANDS.push(c)}c.stays.push(s)}
+  }
+  CANDS.sort((a,b)=>b.stays.length-a.stays.length);
+}
+function addPlace(o){const p=cleanPlace({...o,id:uid(),t:Date.now()});if(!p)return null;places.push(p);dbPut("places",storePlace(p));computePlaces();requestDraw();if(cur==="place")renderPlaces();return p}
+function renderPlaces(){
+  const el=$("v-place"),list=places.slice().sort((a,b)=>b._v.length-a._v.length||a.name.localeCompare(b.name,"ja"));
+  let h='<div class="grid3" style="grid-template-columns:1fr 1fr"><div class="card"><div class="k">登録した場所</div><div class="v">'+places.length+'<small>か所</small></div></div><div class="card"><div class="k">行った回数の合計</div><div class="v">'+places.reduce((a,p)=>a+p._v.length,0)+"<small>回</small></div></div></div>";
+  h+='<div class="btnrow"><button class="btn main wide" id="plAdd">場所を登録</button></div>';
+  h+="<h2>いつも行く場所</h2>";
+  if(!list.length)h+='<div class="card" style="color:var(--sub)">まだ登録がありません。5分以上とどまった場所があると、記録を終えたときに「ここはどんな場所ですか？」と聞きます。上のボタンから自分で登録することもできます。</div>';
+  else h+='<div class="list">'+list.map(p=>{const n=p._v.length,l=n?p._v[n-1]:null;return'<button class="row" data-pl="'+esc(p.id)+'"><div class="grow"><div class="t">'+esc(p.name)+'</div><div class="s">'+esc(p.kind||"場所")+(l?"　最後 "+fmtDay(l.t0):"　まだ記録なし")+'</div></div><div class="v" style="font-size:20px">'+n+"<small>回</small></div></button>"}).join("")+"</div>";
+  if(CANDS.length){
+    h+="<h2>とどまったことのある場所（未登録）</h2>"+'<div class="list">'+CANDS.slice(0,30).map((c,i)=>{const s=c.stays[c.stays.length-1];return'<button class="row" data-cand="'+i+'"><div class="grow"><div class="t">'+fmtDate(s.t0,true)+'</div><div class="s">約'+Math.round((s.t1-s.t0)/60000)+"分"+(c.stays.length>1?"　これまでに"+c.stays.length+"回":"")+'</div></div><div class="r">登録する</div></button>'}).join("")+"</div>";
+  }
+  h+='<div class="note">5分以上、半径50mの中にとどまると「1回行った」と数えます。数えられるのは、記録が残っている時間だけです。</div>';
+  el.innerHTML=h;
+  el.onclick=e=>{
+    const a=e.target.closest("[data-pl]");if(a){openPlace(a.dataset.pl);return}
+    const c=e.target.closest("[data-cand]");if(c){askPlaces([CANDS[+c.dataset.cand]]);return}
+    if(e.target.closest("#plAdd")){const here=me&&Date.now()-me.t<120000,v=curView();askPlaces([{lat:here?me.lat:LAT(v.cy),lon:here?me.lon:LON(v.cx),stays:[],manual:here?"いまいる場所を登録します。":"現在地がわからないので、地図の中心を登録します。"}])}
+  };
+}
+// 「ここはどんな場所ですか？」を1か所ずつ聞く
+let askQ=[],askTok=0;
+function askPlaces(list){askQ=list.filter(Boolean);askNext()}
+async function askNext(){
+  const c=askQ.shift(),tok=++askTok;
+  if(!c){closeSheet();renderView();return}
+  const s=c.stays[c.stays.length-1];
+  const info=c.manual||(fmtDate(s.t0,true)+" から約"+Math.round((s.t1-s.t0)/60000)+"分とどまりました。"+(c.stays.length>1?"ここには、これまでに"+c.stays.length+"回とどまっています。":""));
+  openSheet('<div class="shead"><b>'+(c.manual?"場所を登録":"ここはどんな場所ですか？")+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<div class="note" style="margin:0 0 10px">'+esc(info)+(askQ.length?"（あと"+askQ.length+"か所）":"")+"</div>"+
+    '<div class="list" id="aqList"><div class="row"><div class="grow s">近くの場所を探しています…</div></div></div>'+
+    '<h2>自分で名前を付ける</h2><input class="field" id="aqName" maxlength="40" placeholder="例：いつものベンチ">'+
+    '<div class="btnrow"><button class="btn main wide" id="aqSave">この名前で登録</button></div>'+
+    '<div class="btnrow"><button class="btn wide" id="aqShow">地図で見る</button>'+(c.manual?"":'<button class="btn wide" id="aqSkip">登録しない</button><button class="btn wide" id="aqLater">あとで</button>')+"</div>",()=>{askQ=[];if(cur==="place")renderPlaces()});
+  let found=[];
+  const reg=(name,kind)=>{name=String(name||"").trim();if(!name){toast("名前を入れてください");return}addPlace({name,lat:c.lat,lon:c.lon,kind:kind||"",src:c.manual?"manual":"auto"});toast("「"+name+"」を登録しました");const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()};
+  sheet.onclick=e=>{
+    const b=e.target.closest("[data-nb]");if(b){const o=found[+b.dataset.nb];if(o)reg(o.name,o.kind);return}
+    if(e.target.closest("#aqSave"))reg($("aqName").value,"");
+    else if(e.target.closest("#aqSkip")){S.skip.push([+c.lat.toFixed(5),+c.lon.toFixed(5)]);if(S.skip.length>300)S.skip.shift();saveS();computePlaces();const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()}
+    else if(e.target.closest("#aqLater")){const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()}
+    else if(e.target.closest("#aqShow")){closeSheet();showView("map");unfollow();goTo(c.lat,c.lon,true)}
+  };
+  const list=await nearby(c.lat,c.lon,70);if(tok!==askTok||!$("aqList"))return;
+  found=(list||[]).slice(0,6);
+  $("aqList").innerHTML=found.length?found.map((o,i)=>'<button class="row" data-nb="'+i+'"><div class="grow"><div class="t">'+esc(o.name)+'</div><div class="s">'+esc(o.kind||"場所")+"　約"+Math.round(o.d)+'m</div></div><div class="r">これにする</div></button>').join(""):'<div class="row"><div class="grow s">'+(list?"近くに名前のある場所が見つかりませんでした。下で名前を付けてください。":"通信できず、候補を出せませんでした。下で名前を付けてください。")+"</div></div>";
+}
+function openPlace(id){
+  const p=places.find(x=>x.id===id);if(!p)return;const v=p._v;
+  openSheet('<div class="shead"><b>'+esc(p.kind||"場所")+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<input class="field" id="plName" maxlength="40" value="'+esc(p.name)+'">'+
+    '<div class="grid3" style="grid-template-columns:1fr 1fr;margin-top:12px"><div class="card"><div class="k">行った回数</div><div class="v">'+v.length+'<small>回</small></div></div><div class="card"><div class="k">最後に行った日</div><div class="v" style="font-size:18px">'+(v.length?fmtDay(v[v.length-1].t0):"—")+"</div></div></div>"+
+    (v.length?"<h2>行った記録</h2>"+'<div class="list">'+v.slice(-30).reverse().map(x=>'<div class="row"><div class="grow">'+fmtDate(x.t0,true)+'</div><div class="r">約'+Math.max(1,Math.round((x.t1-x.t0)/60000))+"分</div></div>").join("")+"</div>":"")+
+    '<div class="btnrow"><button class="btn wide" id="plShow">地図で見る</button><button class="btn danger" id="plDel">消す</button></div>',()=>{if(cur==="place")renderPlaces();requestDraw()});
+  sheet.oninput=e=>{if(e.target.id==="plName"){const n=e.target.value.trim().slice(0,40);if(n){p.name=n;dbPut("places",storePlace(p))}}};
+  sheet.onclick=e=>{
+    if(e.target.closest("#plShow")){closeSheet();showView("map");unfollow();goTo(p.lat,p.lon,true)}
+    else if(e.target.closest("#plDel")){
+      places=places.filter(x=>x!==p);dbDel("places",p.id);computePlaces();closeSheet();requestDraw();
+      toast("場所を1つ消しました","元に戻す",()=>{if(!places.some(x=>x.id===p.id)){places.push(p);dbPut("places",storePlace(p));computePlaces();renderView();requestDraw()}});
+    }
+  };
+}
+// 登録した場所の印（行った回数）を地図に出す
+const placeMarkers=new Map();
+function syncPlaceM(){
+  const ids=new Set();
+  for(const p of places){
+    ids.add(p.id);let m=placeMarkers.get(p.id);
+    if(m&&m._p!==p){m.remove();m=null}
+    if(!m){const el=document.createElement("div");el.className="plM";el.addEventListener("click",e=>{e.stopPropagation();openPlace(p.id)});
+      m=new maplibregl.Marker({element:el}).setLngLat([p.lon,p.lat]).addTo(map);m._p=p;placeMarkers.set(p.id,m)}
+    m.getElement().textContent=p._v.length;
+  }
+  for(const [id,m] of placeMarkers)if(!ids.has(id)){m.remove();placeMarkers.delete(id)}
+}
+
 /* ===== お知らせ ===== */
 let toastT=0;
 function toast(msg,act,fn){
@@ -1226,6 +1497,7 @@ async function loadAll(){
     prep(w);walks.push(w);
   }
   pins=[];for(const raw of ps){const p=cleanPin(raw);if(p)pins.push(pinLite(p))}
+  places=[];try{const seenP=new Set();for(const raw of (await dbAll("places"))||[]){const p=cleanPlace(raw);if(p&&!seenP.has(p.id)){seenP.add(p.id);places.push(p)}}}catch(e){}
   recomputeAll();
   return recovered;
 }
