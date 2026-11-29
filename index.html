@@ -56,7 +56,11 @@ main.mapmode{overflow:hidden}
 .far .plM{display:none}
 a.btn{text-decoration:none;color:inherit}
 a.btn.main{color:var(--accInk)}
-.meM{width:20px;height:20px;border-radius:50%;background:#2878ff;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4)}
+.meM{width:20px;height:20px;border-radius:50%;background:#2878ff;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4);position:relative}
+.meM.dir::before{content:"";position:absolute;left:50%;top:-13px;margin-left:-7px;border:7px solid transparent;border-top:0;border-bottom:11px solid #2878ff}
+.fab svg.h{display:none}
+.fab.head svg.h{display:block}
+.fab.head svg.n{display:none}
 .maplibregl-ctrl-top-left{top:4px;left:4px}
 .maplibregl-ctrl-attrib{font-size:11px}
 .fab b{font-size:14px;font-weight:800}
@@ -185,7 +189,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
   <section id="v-map" class="view">
     <div id="map"></div>
     <div class="fabs">
-      <button class="fab" id="bLocate" aria-label="現在地"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+      <button class="fab" id="bLocate" aria-label="現在地"><svg class="n" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><svg class="h" viewBox="0 0 24 24"><path d="M12 3l6.5 17-6.5-4-6.5 4z"/></svg></button>
       <button class="fab" id="bAnswer" aria-label="答え合わせ"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
       <button class="fab" id="bTilt" aria-label="3D表示"><b>3D</b></button>
       <button class="fab" id="bNorth" aria-label="北を上に戻す" hidden><svg viewBox="0 0 24 24"><path d="M12 3l4.5 9h-9z" fill="#d63209" stroke="#d63209"/><path d="M12 21l-4.5-9h9z"/></svg></button>
@@ -562,7 +566,11 @@ const vm=$("v-map");
 let map=null,mapReady=false,styleWait=false,pendingFit=null,answer=0,me=null,follow=false,dirty=false;
 const EMPTY=()=>({type:"FeatureCollection",features:[]});
 let tracksGeo=EMPTY(),recGeo=EMPTY(),accGeo=EMPTY(),bordersGeo=null,recShown=false;
-const unfollow=()=>{follow=false;$("bLocate").classList.remove("on")};
+let headUp=false,course=null,coursePos=null;
+const locBtn=()=>{$("bLocate").classList.toggle("on",follow);$("bLocate").classList.toggle("head",follow&&headUp)};
+const unfollow=()=>{follow=false;headUp=false;locBtn()};
+// 2点の間の方角（北が0、時計回り）
+function bearingTo(a,b,c,d){const y=Math.sin((d-b)*RAD)*Math.cos(c*RAD),x=Math.cos(a*RAD)*Math.sin(c*RAD)-Math.sin(a*RAD)*Math.cos(c*RAD)*Math.cos((d-b)*RAD);return(Math.atan2(y,x)/RAD+360)%360}
 
 /* 答え合わせの地図の配色（明るい表示＝ブルーグレー、暗い表示＝ナイト。2026-11-29 に候補10個から選んだ） */
 const PAL={
@@ -681,8 +689,9 @@ function refresh(){
   if(rec){const f=[];lineFeatures(rec.walk,f);recGeo={type:"FeatureCollection",features:f};setSrc("rec",recGeo);recShown=true}
   else if(recShown){recGeo=EMPTY();setSrc("rec",recGeo);recShown=false}
   if(me){
-    if(!meMarker){const el=document.createElement("div");el.className="meM";meMarker=new maplibregl.Marker({element:el}).setLngLat([me.lon,me.lat]).addTo(map)}
+    if(!meMarker){const el=document.createElement("div");el.className="meM";meMarker=new maplibregl.Marker({element:el,rotationAlignment:"map"}).setLngLat([me.lon,me.lat]).addTo(map)}
     else meMarker.setLngLat([me.lon,me.lat]);
+    meMarker.getElement().classList.toggle("dir",course!=null);if(course!=null)meMarker.setRotation(course);
     accGeo=me.acc>15?circlePoly(me.lat,me.lon,Math.min(me.acc,2000)):EMPTY();setSrc("acc",accGeo);
   }
   const ids=new Set();
@@ -719,6 +728,7 @@ function initMap(){
   tiltControls();
   map.on("load",()=>{mapReady=true;if(styleWait){styleWait=false;restyle()}requestDraw()});
   map.on("dragstart",unfollow);
+  map.on("rotatestart",e=>{if(e&&e.originalEvent&&headUp){headUp=false;locBtn()}});   // 指で回したら、自動で回すのをやめる
   map.on("moveend",()=>{const c=map.getCenter();S.view={cx:MX(c.lng),cy:MY(c.lat),z:map.getZoom()+1};saveS()});
   map.on("zoom",()=>vm.classList.toggle("far",map.getZoom()<10));
   map.on("rotate",showNorth);
@@ -728,7 +738,9 @@ function initMap(){
 }
 // いまの地図の中心と拡大（再生や写真ピンで使う。z は 256px タイルの数え方）
 function curView(){if(!map)return S.view||{cx:MX(137.6),cy:MY(36.6),z:5.6};const c=map.getCenter();return{cx:MX(c.lng),cy:MY(c.lat),z:map.getZoom()+1}}
-function goTo(lat,lon,zoomIn){if(!map)return;const o={center:[lon,lat],duration:350};if(zoomIn&&map.getZoom()<14)o.zoom=15.5;map.easeTo(o)}
+function goTo(lat,lon,zoomIn,bearing){if(!map)return;const o={center:[lon,lat],duration:bearing==null?350:600};if(zoomIn&&map.getZoom()<14)o.zoom=15.5;if(bearing!=null)o.bearing=bearing;map.easeTo(o)}
+// 現在地を追う。進む方向を上にするときは、向きも合わせる
+function followMe(zoomIn){if(me)goTo(me.lat,me.lon,zoomIn,headUp&&course!=null?course:null)}
 // 記録の範囲（bb はメルカトルの [左,上,右,下]）が入るように地図を合わせる。地図が隠れているときは、出たときに合わせる
 function fitMap(bb){pendingFit=bb;applyFit()}
 function applyFit(){
@@ -781,13 +793,17 @@ function startWatch(){
 }
 function stopWatch(){if(watchId!=null){navigator.geolocation.clearWatch(watchId);watchId=null}}
 function onGeoErr(e){
-  if(e.code===1){toast("位置情報が許可されていません。iPhone の「設定 → プライバシーとセキュリティ → 位置情報サービス」で許可してください");if(!rec)stopWatch();$("bLocate").classList.remove("on")}
+  if(e.code===1){toast("位置情報が許可されていません。iPhone の「設定 → プライバシーとセキュリティ → 位置情報サービス」で許可してください");if(!rec)stopWatch();unfollow()}
   else if(rec)$("recNote").textContent="GPS の電波を探しています…";
 }
 function onFix(pos){
   const c=pos.coords;if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude))return;
   const first=!me;me={lat:c.latitude,lon:c.longitude,acc:c.accuracy||0,t:Date.now()};
-  if(follow)goTo(me.lat,me.lon,first);
+  // 進む向き：GPS が返す向きを使い、なければ 8m 以上動いたときに前の位置から求める。止まっている間は前の向きのまま
+  if(Number.isFinite(c.heading)&&c.heading>=0&&c.speed>0.5){course=c.heading;coursePos=[me.lat,me.lon]}
+  else if(!coursePos)coursePos=[me.lat,me.lon];
+  else if(me.acc<=35&&hav(coursePos[0],coursePos[1],me.lat,me.lon)>=8){course=bearingTo(coursePos[0],coursePos[1],me.lat,me.lon);coursePos=[me.lat,me.lon]}
+  if(follow)followMe(first);
   if(rec)recPoint(c,pos.timestamp||Date.now());
   requestDraw();
 }
@@ -826,7 +842,7 @@ function startRec(){
   const wk={id:uid(),start:Date.now(),end:0,pts:[],ov:null,name:"",src:"gps",active:true,_mx:[],_my:[],_bk:[],_modes:[],_lv:[],_bb:[2,2,-1,-1],_n:0};
   rec={walk:wk,dist:0,nd:0,cells:new Set(),lastC:-1,lastNew:false,spd:null,mode:0,savedN:0,savedAt:Date.now(),
     note:"wakeLock" in navigator?"記録中は画面をつけたままにしてください":"画面が消えると記録が止まります。iPhone の「設定 → 画面表示と明るさ → 自動ロック」を「なし」にしてください"};
-  follow=true;$("bLocate").classList.add("on");if(me)goTo(me.lat,me.lon,true);
+  follow=true;locBtn();followMe(true);
   lockOn();$("recPanel").hidden=false;$("bLock").hidden=false;$("recBtn").textContent="記録を終える";$("recBtn").classList.replace("main","dark");
   $("recNote").textContent="GPS の電波を探しています…";
   tick=setInterval(updateRecUI,1000);updateRecUI();requestDraw();
@@ -838,7 +854,7 @@ function updateRecUI(){
 }
 async function stopRec(){
   if(!rec)return;const r=rec;rec=null;clearInterval(tick);lockOff();$("lock").hidden=true;
-  follow=false;stopWatch();$("bLocate").classList.remove("on");
+  unfollow();stopWatch();
   $("recPanel").hidden=true;$("bLock").hidden=true;$("recBtn").textContent="記録をはじめる";$("recBtn").classList.replace("dark","main");
   const w=cleanWalk({...storeWalk(r.walk),end:Date.now()});
   if(!w){await dbDel("walks",r.walk.id);toast("動いた距離が短かったので、記録は残していません");requestDraw();return}
@@ -857,10 +873,11 @@ function showSummary(w,newCodes){
   sheet.onclick=e=>{if(e.target.closest("#smPlaces"))askPlaces(cands)};
 }
 $("recBtn").onclick=()=>{if(rec){if(confirm("記録を終えますか？"))stopRec()}else startRec()};
+// 押すたびに、現在地を追う → 進む方向を上にして追う → やめる
 $("bLocate").onclick=()=>{
-  if(follow&&!rec){follow=false;$("bLocate").classList.remove("on");stopWatch();return}
-  if(!startWatch())return;follow=true;$("bLocate").classList.add("on");
-  if(me)goTo(me.lat,me.lon,true);
+  if(!follow){if(!startWatch())return;follow=true;headUp=false;locBtn();followMe(true);return}
+  if(!headUp){headUp=true;locBtn();followMe(true);toast(course==null?"歩きはじめると、進む方向が上になるように地図が回ります":"進む方向が上になるように地図を回します");return}
+  unfollow();if(!rec)stopWatch();
 };
 // 押すたびに、なし → 地図 → 写真 → なし
 $("bAnswer").onclick=()=>{
