@@ -1,6 +1,6 @@
 // 通信がなくても開けるようにするための仕組み
-const CACHE = 'app-f2ae1f-d005a8eb37';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'app-f2ae1f-5fab44750b-34292bb8';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png?v=34292bb8', './icon-192.png?v=34292bb8', './icon-512.png?v=34292bb8'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -10,8 +10,8 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png?v=34292bb8">
+<link rel="icon" href="icon-192.png?v=34292bb8">
 <style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}*{touch-action:pan-x pan-y}</style>
 <script>
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -49,7 +49,12 @@ main.mapmode{overflow:hidden}
 .view{padding:16px 16px 28px}
 #v-map{padding:0;height:100%;position:relative;overflow:hidden;background:var(--mapbg)}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none!important}
-#osmCredit{position:absolute;left:6px;top:6px;font-size:11px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.85);color:#222}
+#map.tilt{left:-45%;top:-90%;right:auto;bottom:auto;width:190%;height:200%;transform-origin:50% 75%}
+#mapTop{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#sky{position:absolute;left:0;right:0;top:0;height:22%;pointer-events:none;background:linear-gradient(var(--mapbg) 12%,transparent)}
+#credit{position:absolute;left:6px;top:6px;font-size:11px;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.88);color:#222;text-decoration:none}
+.fab b{font-size:14px;font-weight:800}
+.fab.on b{color:var(--bg)}
 .fabs{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:10px}
 .fab{width:48px;height:48px;border-radius:50%;background:var(--panel);box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
 .fab svg{width:24px;height:24px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -173,10 +178,13 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
 <main id="main" class="mapmode">
   <section id="v-map" class="view">
     <canvas id="map"></canvas>
-    <div id="osmCredit" hidden>© OpenStreetMap contributors</div>
+    <div id="sky" hidden></div>
+    <canvas id="mapTop"></canvas>
+    <a id="credit" hidden href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>
     <div class="fabs">
       <button class="fab" id="bLocate" aria-label="現在地"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
       <button class="fab" id="bAnswer" aria-label="答え合わせ"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
+      <button class="fab" id="bTilt" aria-label="3D表示"><b>3D</b></button>
       <button class="fab" id="bPin" aria-label="写真ピン"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
     <div id="recBar">
@@ -253,13 +261,13 @@ const LS="shirochizu.v1";
 const PALETTE=[["朱","#d63209"],["群青","#1d4ed8"],["緑","#0a8f5b"],["紫","#7c3aed"],["桃","#e11d74"],["橙","#c96a00"],["水","#0e7490"],["墨","#111113"]];
 const MODE_NAME=["徒歩","自転車","乗り物"];
 const THEMES=["auto","light","dark"];
-function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,lastBackup:0,firstUse:Date.now(),view:null}}
+function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,tilt:false,lastBackup:0,firstUse:Date.now(),view:null}}
 function cleanSettings(o){
   const d=defaults(); if(!o||typeof o!=="object")return d;
   if(THEMES.includes(o.theme))d.theme=o.theme;
   if(Array.isArray(o.colors))for(let i=0;i<3;i++)if(/^#[0-9a-f]{6}$/i.test(o.colors[i]))d.colors[i]=o.colors[i];
   if(Array.isArray(o.count)){d.count[1]=!!o.count[1];d.count[2]=!!o.count[2]}
-  d.border=!!o.border;
+  d.border=!!o.border;d.tilt=!!o.tilt;
   if(Number.isFinite(o.lastBackup))d.lastBackup=o.lastBackup;
   if(Number.isFinite(o.firstUse))d.firstUse=o.firstUse;
   if(o.view&&[o.view.cx,o.view.cy,o.view.z].every(Number.isFinite))d.view={cx:clamp(o.view.cx,0,1),cy:clamp(o.view.cy,0,1),z:clamp(o.view.z,3,19.5)};
@@ -483,23 +491,39 @@ function levelOf(m){const km=m/1000;let i=0;while(i<LEVELS.length-1&&km>=LEVELS[
 
 /* ===== 地図の描画 ===== */
 const cv=$("map"),ctx=cv.getContext("2d");
-let V={cx:MX(137.6),cy:MY(36.6),z:4.6},dpr=1,dirty=false,answer=false,me=null,follow=false;
-function sizeCanvas(c){const d=Math.min(window.devicePixelRatio||1,3),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return false;if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}return d}
+let V={cx:MX(137.6),cy:MY(36.6),z:4.6},dpr=1,dirty=false,answer=0,me=null,follow=false;
+// SW,SH は画面に見えている地図の大きさ。CW,CH は描く広さ（3D では奥まで描くので画面より広い）。中心はいつも (CW/2, CH/2)
+let SW=360,SH=560,CW=360,CH=560,HREAL=560,PP=800;
+const vm=$("v-map"),topCv=$("mapTop"),ttx=topCv.getContext("2d"),TILT=Math.SQRT1_2;   // 45度に倒す
+function layout(){
+  SW=vm.clientWidth;SH=vm.clientHeight;cv.classList.toggle("tilt",!!S.tilt);$("sky").hidden=!S.tilt;
+  if(S.tilt){PP=SH*1.4;cv.style.transform="perspective("+PP+"px) rotateX(45deg)";CW=SW*1.9;HREAL=SH*2;CH=SH*3}
+  else{cv.style.transform="";CW=SW;CH=HREAL=SH}
+}
+// 描く座標 → 画面の座標（3つめは遠近の縮み具合）
+function toScreen(x,y){if(!S.tilt)return[x,y,1];const dy=y-CH/2,k=PP/(PP-dy*TILT);return[SW/2+(x-CW/2)*k,SH*.6+dy*TILT*k,k]}
+// 指の位置 → 描く座標
+function toCanvas(e){
+  const r=vm.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;if(!S.tilt)return[sx,sy];
+  const yy=sy-SH*.6,den=TILT*PP+yy*TILT,dy=den>1?Math.max(-CH/2,yy*PP/den):-CH/2,k=PP/(PP-dy*TILT);return[CW/2+(sx-SW/2)/k,CH/2+dy];
+}
+function sizeCanvas(c){const w=c.clientWidth,h=c.clientHeight;if(!w||!h)return false;const d=Math.min(window.devicePixelRatio||1,3,Math.sqrt(5.5e6/(w*h)));if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}return d}
 function requestDraw(){if(dirty)return;dirty=true;requestAnimationFrame(draw)}
 function draw(){
-  dirty=false;if($("v-map").hidden)return;
+  dirty=false;if(vm.hidden)return;layout();if(!SW||!SH)return;
   const d=sizeCanvas(cv);if(!d)return;dpr=d;
-  const w=cv.clientWidth,h=cv.clientHeight;
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=MAPBG;ctx.fillRect(0,0,w,h);
+  const w=CW,h=CH;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=MAPBG;ctx.fillRect(0,0,w,HREAL);
   if(answer)drawTiles(w,h);
   if(S.border&&AREAS&&V.z>=8.5)drawBorders(w,h);
   const list=rec?walks.concat([rec.walk]):walks;
-  drawTracks(ctx,w,h,V,list,Infinity);
-  drawPins(w,h);drawMe(w,h);
+  drawTracks(ctx,w,h,V,list,Infinity,0,S.tilt?6:0);
+  drawTop();
 }
+function darker(c){return"#"+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*.58).toString(16).padStart(2,"0")).join("")}
 function widthAt(view){const mpp=156543.03*Math.cos(LAT(view.cy)*RAD)/Math.pow(2,view.z);return clamp(CELL/mpp*.55,2,9)}
 // list の記録を先頭から budget 点ぶん描く。戻り値は最後に描いた記録
-function drawTracks(c,w,h,view,list,budget,baseW){
+function drawTracks(c,w,h,view,list,budget,baseW,ext){
   const sc=256*Math.pow(2,view.z),ox=w/2-view.cx*sc,oy=h/2-view.cy*sc;
   const x0=view.cx-w/2/sc,x1=view.cx+w/2/sc,y0=view.cy-h/2/sc,y1=view.cy+h/2/sc;
   const paths=new Array(15);let last=null;
@@ -519,6 +543,12 @@ function drawTracks(c,w,h,view,list,budget,baseW){
     }
   }
   const base=baseW||widthAt(view);c.lineCap="round";c.lineJoin="round";
+  // 3D のときは、線の手前側に濃い色をずらして重ね、厚みを出す
+  if(ext)for(const m of [2,1,0])for(let l=0;l<5;l++){
+    const p=paths[m*5+l];if(!p)continue;
+    c.strokeStyle=darker(lineColor(m));c.lineWidth=base*(1+.32*l);
+    for(let o=ext+l;o>=1;o-=1.5){c.save();c.translate(0,o);c.stroke(p);c.restore()}
+  }
   for(const m of [2,1,0])for(let l=0;l<5;l++){
     const p=paths[m*5+l];if(!p)continue;
     c.strokeStyle=lineColor(m);c.globalAlpha=Math.min(1,.62+.1*l);c.lineWidth=base*(1+.32*l);c.stroke(p);
@@ -526,17 +556,18 @@ function drawTracks(c,w,h,view,list,budget,baseW){
   c.globalAlpha=1;return last;
 }
 const tiles=new Map();
+const LAYERS=[null,{id:"std",ext:"png",name:"標準地図"},{id:"seamlessphoto",ext:"jpg",name:"写真"}];
 function drawTiles(w,h){
-  const tz=clamp(Math.round(V.z),3,19),nt=Math.pow(2,tz),sc=256*Math.pow(2,V.z),ts=sc/nt;
-  const x0=Math.floor((V.cx-w/2/sc)*nt),x1=Math.floor((V.cx+w/2/sc)*nt),y0=Math.floor((V.cy-h/2/sc)*nt),y1=Math.floor((V.cy+h/2/sc)*nt);
-  if((x1-x0+1)*(y1-y0+1)>60)return;
+  const L=LAYERS[answer],tz=clamp(Math.round(V.z),5,18),nt=Math.pow(2,tz),sc=256*Math.pow(2,V.z),ts=sc/nt;
+  const x0=Math.floor((V.cx-w/2/sc)*nt),x1=Math.floor((V.cx+w/2/sc)*nt),y0=Math.floor((V.cy-h/2/sc)*nt),y1=Math.floor((V.cy+(HREAL-h/2)/sc)*nt);
+  if((x1-x0+1)*(y1-y0+1)>150)return;
   ctx.globalAlpha=isDark()?.82:1;
   for(let tx=x0;tx<=x1;tx++)for(let ty=y0;ty<=y1;ty++){
-    if(ty<0||ty>=nt)continue;const xx=((tx%nt)+nt)%nt,key=tz+"/"+xx+"/"+ty;let t=tiles.get(key);
+    if(ty<0||ty>=nt)continue;const xx=((tx%nt)+nt)%nt,key=L.id+"/"+tz+"/"+xx+"/"+ty;let t=tiles.get(key);
     if(!t){
-      t={img:new Image(),ok:false};t.img.onload=()=>{t.ok=true;requestDraw()};t.img.onerror=()=>{tiles.delete(key)};
-      t.img.src="https://tile.openstreetmap.org/"+key+".png";tiles.set(key,t);
-      if(tiles.size>160){const first=tiles.keys().next().value;tiles.delete(first)}
+      t={img:new Image(),ok:false};t.img.onload=()=>{t.ok=true;requestDraw()};   // 読めなかったタイルは取り直さない
+      t.img.src="https://cyberjapandata.gsi.go.jp/xyz/"+key+"."+L.ext;tiles.set(key,t);
+      if(tiles.size>320){const first=tiles.keys().next().value;tiles.delete(first)}
     }
     if(t.ok)ctx.drawImage(t.img,tx/nt*sc+w/2-V.cx*sc,ty/nt*sc+h/2-V.cy*sc,ts+.5,ts+.5);
   }
@@ -555,23 +586,36 @@ function drawBorders(w,h){
 const thumbs=new Map();
 function thumbOf(p){let t=thumbs.get(p.id);if(!t){t={img:new Image(),ok:false};t.img.onload=()=>{t.ok=true;requestDraw()};t.img.src=p.thumb;thumbs.set(p.id,t)}return t}
 function pinXY(p,w,h){const sc=256*Math.pow(2,V.z);return[(MX(p.lon)-V.cx)*sc+w/2,(MY(p.lat)-V.cy)*sc+h/2]}
-function drawPins(w,h){
-  for(const p of pins){
-    const [x,y]=pinXY(p,w,h);if(x<-30||y<-30||x>w+30||y>h+30)continue;
-    if(V.z<11){ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fillStyle=INK;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=MAPBG;ctx.stroke();continue}
-    const r=19,t=thumbOf(p);
-    ctx.save();ctx.shadowColor="rgba(0,0,0,.35)";ctx.shadowBlur=6;ctx.shadowOffsetY=2;ctx.beginPath();ctx.arc(x,y,r+3,0,7);ctx.fillStyle="#fff";ctx.fill();ctx.restore();
-    ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.clip();
-    if(t.ok)ctx.drawImage(t.img,x-r,y-r,r*2,r*2);else{ctx.fillStyle="#ccc";ctx.fillRect(x-r,y-r,r*2,r*2)}
-    ctx.restore();
+// 写真ピンと現在地は、倒さない別のキャンバスに描く（3D では写真が立って見える）
+function drawTop(){
+  const d=sizeCanvas(topCv);if(!d)return;ttx.setTransform(d,0,0,d,0,0);ttx.clearRect(0,0,SW,SH);
+  const sc=256*Math.pow(2,V.z),fy=S.tilt?TILT:1;
+  if(me){
+    const g=toScreen((MX(me.lon)-V.cx)*sc+CW/2,(MY(me.lat)-V.cy)*sc+CH/2),k=g[2];
+    const mpp=156543.03*Math.cos(me.lat*RAD)/Math.pow(2,V.z),ar=Math.min(me.acc/mpp*k,400);
+    if(ar>12){ttx.beginPath();ttx.ellipse(g[0],g[1],ar,ar*fy,0,0,7);ttx.fillStyle="rgba(40,120,255,.12)";ttx.fill()}
+    ttx.beginPath();ttx.ellipse(g[0],g[1],9,9*fy,0,0,7);ttx.fillStyle="#fff";ttx.fill();
+    ttx.beginPath();ttx.ellipse(g[0],g[1],6.5,6.5*fy,0,0,7);ttx.fillStyle="#2878ff";ttx.fill();
   }
-}
-function drawMe(w,h){
-  if(!me)return;const sc=256*Math.pow(2,V.z),x=(MX(me.lon)-V.cx)*sc+w/2,y=(MY(me.lat)-V.cy)*sc+h/2;
-  const mpp=156543.03*Math.cos(me.lat*RAD)/Math.pow(2,V.z),ar=me.acc/mpp;
-  if(ar>12){ctx.beginPath();ctx.arc(x,y,Math.min(ar,400),0,7);ctx.fillStyle="rgba(40,120,255,.12)";ctx.fill()}
-  ctx.beginPath();ctx.arc(x,y,9,0,7);ctx.fillStyle="#fff";ctx.fill();
-  ctx.beginPath();ctx.arc(x,y,6.5,0,7);ctx.fillStyle="#2878ff";ctx.fill();
+  const vis=[];
+  for(const p of pins){
+    p._sr=0;const q=pinXY(p,CW,CH);if(S.tilt&&(q[1]<0||q[1]>HREAL))continue;
+    const g=toScreen(q[0],q[1]);if(g[0]<-40||g[1]<-40||g[0]>SW+40||g[1]>SH+90)continue;vis.push([p,g]);
+  }
+  vis.sort((a,b)=>a[1][1]-b[1][1]);
+  for(const [p,g] of vis){
+    const x=g[0];
+    if(V.z<11){ttx.beginPath();ttx.arc(x,g[1],5,0,7);ttx.fillStyle=INK;ttx.fill();ttx.lineWidth=2;ttx.strokeStyle=MAPBG;ttx.stroke();p._sx=x;p._sy=g[1];p._sr=14;continue}
+    const k=clamp(g[2],.55,1.15),r=19*k,y=S.tilt?g[1]-30*k-r:g[1],t=thumbOf(p);
+    if(S.tilt){
+      ttx.beginPath();ttx.ellipse(x,g[1],7*k,3.5*k,0,0,7);ttx.fillStyle="rgba(0,0,0,.25)";ttx.fill();
+      ttx.beginPath();ttx.moveTo(x,g[1]);ttx.lineTo(x,y);ttx.lineWidth=3*k;ttx.strokeStyle=INK;ttx.lineCap="round";ttx.stroke();
+    }
+    ttx.save();ttx.shadowColor="rgba(0,0,0,.35)";ttx.shadowBlur=6;ttx.shadowOffsetY=2;ttx.beginPath();ttx.arc(x,y,r+3,0,7);ttx.fillStyle="#fff";ttx.fill();ttx.restore();
+    ttx.save();ttx.beginPath();ttx.arc(x,y,r,0,7);ttx.clip();
+    if(t.ok)ttx.drawImage(t.img,x-r,y-r,r*2,r*2);else{ttx.fillStyle="#ccc";ttx.fillRect(x-r,y-r,r*2,r*2)}
+    ttx.restore();p._sx=x;p._sy=y;p._sr=r+8;
+  }
 }
 // padB は下のボタンに隠れる分の余白
 function fitView(bb,w,h,pad,padB){
@@ -579,36 +623,35 @@ function fitView(bb,w,h,pad,padB){
   const z=clamp(Math.log2(Math.min((w-pad*2)/dx,Math.max(60,h-pad*2-padB)/dy)/256),3,18);
   return{cx:(bb[0]+bb[2])/2,cy:(bb[1]+bb[3])/2+padB/2/(256*Math.pow(2,z)),z};
 }
-const fitMap=bb=>fitView(bb,cv.clientWidth||360,cv.clientHeight||560,40,90);
+const fitMap=bb=>{layout();return fitView(bb,SW||360,SH||560,S.tilt?80:40,90)};
 let saveViewT=0;
 function viewChanged(){requestDraw();clearTimeout(saveViewT);saveViewT=setTimeout(()=>{S.view={cx:V.cx,cy:V.cy,z:V.z};saveS()},600)}
 
 /* 指の操作（動かす・2本指で拡大・タップ） */
 const ptrs=new Map();let gest=null;
+const unfollow=()=>{follow=false;$("bLocate").classList.remove("on")};
 cv.addEventListener("pointerdown",e=>{
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const c=toCanvas(e);ptrs.set(e.pointerId,{x:c[0],y:c[1],sx:e.clientX,sy:e.clientY});
   if(ptrs.size===1)gest={t:Date.now(),x:e.clientX,y:e.clientY,moved:false};else if(gest)gest.moved=true;
 });
 cv.addEventListener("pointermove",e=>{
   const p=ptrs.get(e.pointerId);if(!p)return;
-  const sc=256*Math.pow(2,V.z);
+  const c=toCanvas(e),sc=256*Math.pow(2,V.z);
   if(ptrs.size===1){
-    const dx=e.clientX-p.x,dy=e.clientY-p.y;
     if(gest&&Math.abs(e.clientX-gest.x)+Math.abs(e.clientY-gest.y)>8)gest.moved=true;
-    if(gest&&gest.moved){V.cx=clamp(V.cx-dx/sc,0,1);V.cy=clamp(V.cy-dy/sc,0,1);follow=false;$("bLocate").classList.remove("on");viewChanged()}
-    else return;
+    if(!(gest&&gest.moved))return;
+    V.cx=clamp(V.cx-(c[0]-p.x)/sc,0,1);V.cy=clamp(V.cy-(c[1]-p.y)/sc,0,1);unfollow();viewChanged();
   }else if(ptrs.size===2){
     const it=[...ptrs.entries()],o=it[0][0]===e.pointerId?it[1][1]:it[0][1];
-    const d0=Math.hypot(p.x-o.x,p.y-o.y),d1=Math.hypot(e.clientX-o.x,e.clientY-o.y);
-    const rect=cv.getBoundingClientRect(),mx0=(p.x+o.x)/2-rect.left,my0=(p.y+o.y)/2-rect.top,mx1=(e.clientX+o.x)/2-rect.left,my1=(e.clientY+o.y)/2-rect.top;
-    if(d0>10&&d1>10)zoomAt(Math.log2(d1/d0),mx0,my0,mx1,my1);
-    follow=false;$("bLocate").classList.remove("on");
+    const d0=Math.hypot(p.sx-o.sx,p.sy-o.sy),d1=Math.hypot(e.clientX-o.sx,e.clientY-o.sy);
+    if(d0>10&&d1>10)zoomAt(Math.log2(d1/d0),(p.x+o.x)/2,(p.y+o.y)/2,(c[0]+o.x)/2,(c[1]+o.y)/2);
+    unfollow();
   }
-  p.x=e.clientX;p.y=e.clientY;
+  p.x=c[0];p.y=c[1];p.sx=e.clientX;p.sy=e.clientY;
 });
 function zoomAt(dz,x0,y0,x1,y1){
-  const w=cv.clientWidth,h=cv.clientHeight,sc=256*Math.pow(2,V.z);
+  const w=CW,h=CH,sc=256*Math.pow(2,V.z);
   const wx=V.cx+(x0-w/2)/sc,wy=V.cy+(y0-h/2)/sc;
   V.z=clamp(V.z+dz,3,19.5);const s2=256*Math.pow(2,V.z);
   V.cx=clamp(wx-((x1==null?x0:x1)-w/2)/s2,0,1);V.cy=clamp(wy-((y1==null?y0:y1)-h/2)/s2,0,1);viewChanged();
@@ -616,18 +659,18 @@ function zoomAt(dz,x0,y0,x1,y1){
 function ptrEnd(e){
   if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
   if(ptrs.size===0&&gest){
-    if(e.type==="pointerup"&&!gest.moved&&Date.now()-gest.t<500){const r=cv.getBoundingClientRect();tapMap(e.clientX-r.left,e.clientY-r.top)}
+    if(e.type==="pointerup"&&!gest.moved&&Date.now()-gest.t<500){const r=vm.getBoundingClientRect();tapMap(e.clientX-r.left,e.clientY-r.top)}
     gest=null;
   }
 }
 cv.addEventListener("pointerup",ptrEnd);cv.addEventListener("pointercancel",ptrEnd);
-cv.addEventListener("wheel",e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(-e.deltaY/300,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+cv.addEventListener("wheel",e=>{e.preventDefault();const c=toCanvas(e);zoomAt(-e.deltaY/300,c[0],c[1])},{passive:false});
 function tapMap(x,y){
-  const w=cv.clientWidth,h=cv.clientHeight;let best=null,bd=26*26;
-  for(const p of pins){const [px,py]=pinXY(p,w,h),d=(px-x)*(px-x)+(py-y)*(py-y);if(d<bd){bd=d;best=p}}
+  let best=null,bd=1e9;
+  for(const p of pins){if(!p._sr)continue;const d=(p._sx-x)*(p._sx-x)+(p._sy-y)*(p._sy-y);if(d<p._sr*p._sr&&d<bd){bd=d;best=p}}
   if(best)openCard(best);
 }
-try{new ResizeObserver(()=>requestDraw()).observe(cv)}catch(e){addEventListener("resize",requestDraw)}
+try{new ResizeObserver(()=>requestDraw()).observe(vm)}catch(e){addEventListener("resize",requestDraw)}
 
 /* ===== 現在地と記録 ===== */
 let watchId=null,rec=null,wl=null,tick=0;
@@ -716,7 +759,13 @@ $("bLocate").onclick=()=>{
   if(!startWatch())return;follow=true;$("bLocate").classList.add("on");
   if(me){V.cx=MX(me.lon);V.cy=MY(me.lat);if(V.z<15)V.z=16.5;viewChanged()}
 };
-$("bAnswer").onclick=()=>{answer=!answer;$("bAnswer").classList.toggle("on",answer);$("osmCredit").hidden=!answer;if(answer&&!navigator.onLine)toast("実際の地図は通信がつながっているときに出ます");requestDraw()};
+// 押すたびに、なし → 標準地図 → 写真 → なし
+$("bAnswer").onclick=()=>{
+  answer=(answer+1)%3;$("bAnswer").classList.toggle("on",!!answer);$("credit").hidden=!answer;
+  if(answer){$("credit").textContent="地理院タイル（"+LAYERS[answer].name+"）";if(!navigator.onLine)toast("実際の地図は通信がつながっているときに出ます")}
+  requestDraw();
+};
+$("bTilt").onclick=()=>{S.tilt=!S.tilt;saveS();$("bTilt").classList.toggle("on",S.tilt);requestDraw()};
 $("bLock").onclick=()=>{$("lock").hidden=false;updateRecUI()};
 (function(){
   const b=$("lockHold");let t=0;
@@ -876,7 +925,7 @@ function renderSet(){
   h+="<h2>地図</h2>"+'<div class="list"><button class="row" data-border><div class="grow">市区町村の境界をうすく出す</div><span class="tog'+(S.border?" on":"")+'"></span></button></div>';
   h+="<h2>バックアップ</h2>"+'<div class="card"><div>記録はこの iPhone の中だけにあります。ホーム画面のアイコンを消すと、記録も消えます。</div><div class="note" style="margin-left:0">最後のバックアップ：'+(S.lastBackup?fmtDate(S.lastBackup,true):"まだ")+'</div><div class="btnrow"><button class="btn main wide" id="stSave">バックアップを保存</button><button class="btn wide" id="stLoad">バックアップから戻す</button></div></div>';
   h+="<h2>取り込み</h2>"+'<div class="card"><div>ほかのアプリで記録した GPX・TCX ファイルを、白地図に描きます。</div><div class="btnrow"><button class="btn wide" id="stImport">GPX を取り込む</button></div></div>';
-  h+="<h2>出典</h2>"+'<div class="card" style="font-size:13px;color:var(--sub)">市区町村の境界：「国土数値情報（行政区域データ）」（国土交通省）を加工して作成。加工データの配布元はスマートニュース メディア研究所（japan-topography）。<br>答え合わせの地図：© OpenStreetMap contributors</div>';
+  h+="<h2>出典</h2>"+'<div class="card" style="font-size:13px;color:var(--sub)">市区町村の境界：「国土数値情報（行政区域データ）」（国土交通省）を加工して作成。加工データの配布元はスマートニュース メディア研究所（japan-topography）。<br>答え合わせの地図：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">地理院タイル</a>（国土地理院）</div>';
   h+='<div class="note">記録 '+walks.length+"件・写真ピン "+pins.length+"件"+(db?"":"　※この端末では保存の仕組みが使えず、閉じると記録が消えます")+"</div>";
   const el=$("v-set");el.innerHTML=h;
   el.onclick=e=>{
@@ -1021,7 +1070,7 @@ function openReplay(){
   requestAnimationFrame(()=>{
     const c=$("rpCanvas"),w=c.clientWidth,h=c.clientHeight;
     // いま地図に出している範囲に記録があればそこを、なければ最後の記録のまわりを再生する
-    const mw=cv.clientWidth||w,mh=cv.clientHeight||h,sc=256*Math.pow(2,V.z),x0=V.cx-mw/2/sc,x1=V.cx+mw/2/sc,y0=V.cy-mh/2/sc,y1=V.cy+mh/2/sc;
+    const mw=SW||w,mh=SH||h,sc=256*Math.pow(2,V.z),x0=V.cx-mw/2/sc,x1=V.cx+mw/2/sc,y0=V.cy-mh/2/sc,y1=V.cy+mh/2/sc;
     let list=walks.filter(k=>!(k._bb[2]<x0||k._bb[0]>x1||k._bb[3]<y0||k._bb[1]>y1)),view={cx:V.cx,cy:V.cy,z:V.z};
     if(!list.length){const l=walks[walks.length-1];view=fitView(l._bb,w,h,50);view.z=Math.min(view.z,15.5);const s2=256*Math.pow(2,view.z),a0=view.cx-w/2/s2,a1=view.cx+w/2/s2,b0=view.cy-h/2/s2,b1=view.cy+h/2/s2;list=walks.filter(k=>!(k._bb[2]<a0||k._bb[0]>a1||k._bb[3]<b0||k._bb[1]>b1))}
     RP.view=view;RP.list=list;RP.total=list.reduce((a,k)=>a+k._n,0);RP.dur=clamp(5+list.length*.9,7,32)*1000;
@@ -1090,7 +1139,7 @@ async function loadAll(){
   return recovered;
 }
 (async function init(){
-  applyTheme();
+  applyTheme();$("bTilt").classList.toggle("on",S.tilt);
   if(S.view)V={cx:S.view.cx,cy:S.view.cy,z:S.view.z};
   db=await openDB();
   const recovered=await loadAll();
