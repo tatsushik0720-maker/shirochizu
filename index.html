@@ -331,13 +331,15 @@ const LS="shirochizu.v1";
 const PALETTE=[["朱","#d63209"],["群青","#1d4ed8"],["緑","#0a8f5b"],["紫","#7c3aed"],["桃","#e11d74"],["橙","#c96a00"],["水","#0e7490"],["墨","#111113"]];
 const MODE_NAME=["徒歩","自転車","乗り物"];
 const THEMES=["auto","light","dark"];
-function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,tilt:false,skip:[],lastBackup:0,firstUse:Date.now(),view:null}}
+function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,tilt:false,skip:[],ov:null,lastBackup:0,firstUse:Date.now(),view:null}}
 function cleanSettings(o){
   const d=defaults(); if(!o||typeof o!=="object")return d;
   if(THEMES.includes(o.theme))d.theme=o.theme;
   if(Array.isArray(o.colors))for(let i=0;i<3;i++)if(/^#[0-9a-f]{6}$/i.test(o.colors[i]))d.colors[i]=o.colors[i];
   if(Array.isArray(o.count)){d.count[1]=!!o.count[1];d.count[2]=!!o.count[2]}
   d.border=!!o.border;d.tilt=!!o.tilt;
+  if(o.ov&&typeof o.ov==="object"&&typeof o.ov.url==="string"&&/^https:\/\//.test(o.ov.url)&&typeof o.ov.token==="string"&&o.ov.token.length>=16)
+    d.ov={url:o.ov.url.slice(0,200),token:o.ov.token.slice(0,200),last:Number.isFinite(o.ov.last)?o.ov.last:0,at:Number.isFinite(o.ov.at)?o.ov.at:0};
   if(Array.isArray(o.skip))d.skip=o.skip.filter(k=>Array.isArray(k)&&Number.isFinite(k[0])&&Number.isFinite(k[1])).slice(-300).map(k=>[k[0],k[1]]);
   if(Number.isFinite(o.lastBackup))d.lastBackup=o.lastBackup;
   if(Number.isFinite(o.firstUse))d.firstUse=o.firstUse;
@@ -419,7 +421,7 @@ function cleanWalk(w){
   if(pts.length<2)return null;
   const start=Number.isFinite(+w.start)?+w.start:(pts[0][2]?pts[0][2]*1000:Date.now());
   return{id:typeof w.id==="string"&&w.id?w.id:uid(),start,end:Number.isFinite(+w.end)&&+w.end>0?+w.end:(pts[pts.length-1][2]?pts[pts.length-1][2]*1000:start),
-    pts,ov:w.ov===0||w.ov===1||w.ov===2?w.ov:null,name:typeof w.name==="string"?w.name.slice(0,60):"",src:w.src==="file"?"file":"gps"};
+    pts,ov:w.ov===0||w.ov===1||w.ov===2?w.ov:null,name:typeof w.name==="string"?w.name.slice(0,60):"",src:w.src==="file"||w.src==="auto"?w.src:"gps"};
 }
 function cleanPin(p){
   if(!p||typeof p!=="object")return null;const la=+p.lat,lo=+p.lon;
@@ -897,7 +899,7 @@ $("bLock").onclick=()=>{$("lock").hidden=false;updateRecUI()};
 addEventListener("pagehide",()=>{if(rec&&rec.walk.pts.length>=2)dbPut("walks",storeWalk(rec.walk))});
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){if(rec&&rec.walk.pts.length>=2)dbPut("walks",storeWalk(rec.walk));if(!rec)stopWatch()}
-  else{if(rec)lockOn();else if(follow)startWatch();requestDraw()}
+  else{if(rec)lockOn();else if(follow)startWatch();requestDraw();ovAuto()}
 });
 
 /* ===== GPX・TCX の取り込み ===== */
@@ -970,7 +972,7 @@ function renderLog(){
   else{
     h+='<div class="list">';const n=walks.length;
     for(let i=n-1;i>=Math.max(0,n-logLimit);i--){const w=walks[i];
-      h+='<button class="row" data-w="'+esc(w.id)+'"><div class="grow"><div class="t">'+esc(w.name||fmtDate(w.start,true))+'</div><div class="s">'+(w.name?fmtDate(w.start,true)+"　":"")+fmtDur((w.end-w.start)/1000)+"　"+modeDots(w)+'</div></div><div style="text-align:right"><div class="t">'+fmtDistT(w._dist)+'</div><div class="s">開拓 '+fmtDistT(w._nd)+"</div></div></button>"}
+      h+='<button class="row" data-w="'+esc(w.id)+'"><div class="grow"><div class="t">'+esc(w.name||fmtDate(w.start,true))+'</div><div class="s">'+(w.name?fmtDate(w.start,true)+"　":"")+(w.src==="auto"?"自動記録　":"")+fmtDur((w.end-w.start)/1000)+"　"+modeDots(w)+'</div></div><div style="text-align:right"><div class="t">'+fmtDistT(w._dist)+'</div><div class="s">開拓 '+fmtDistT(w._nd)+"</div></div></button>"}
     h+="</div>";if(n>logLimit)h+='<div class="btnrow"><button class="btn wide" id="lgMore">もっと見る</button></div>';
   }
   const el=$("v-log");el.innerHTML=h;
@@ -1045,6 +1047,10 @@ function renderSet(){
   h+='<div class="note">移動手段は速さから自動で分けます（時速10kmまで徒歩、25kmまで自転車、それより速いと乗り物）。</div>';
   h+="<h2>数え方</h2>"+'<div class="list"><button class="row" data-cnt="1"><div class="grow">自転車の区間を数える</div><span class="tog'+(S.count[1]?" on":"")+'"></span></button><button class="row" data-cnt="2"><div class="grow">乗り物の区間を数える</div><span class="tog'+(S.count[2]?" on":"")+'"></span></button></div><div class="note">数えない区間は線としては描きますが、距離・開拓・バッジには入れません。切り替えると、これまでの記録もすべて数え直します。</div>';
   h+="<h2>地図</h2>"+'<div class="list"><button class="row" data-border><div class="grow">市区町村の境界をうすく出す</div><span class="tog'+(S.border?" on":"")+'"></span></button></div>';
+  h+="<h2>Overland 連携</h2>";
+  if(S.ov)h+='<div class="card"><div>連携中です。記録アプリ Overland が取った位置を、しろちずを開いたときに自動で取り込みます。</div><div class="note" style="margin-left:0">最後に確かめた時刻：'+(S.ov.at?fmtDate(S.ov.at,true):"まだ")+'</div><div class="btnrow"><button class="btn main wide" id="ovNow">いま取り込む</button><button class="btn danger" id="ovOff">連携をやめる</button></div></div>';
+  else h+='<div class="card"><div>画面を閉じたまま記録したいときに使います。別のアプリ Overland が取った位置を、岸本さん専用の受け取り口を通して取り込みます。</div><input class="field" id="ovCode" placeholder="接続コードを貼り付ける" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:10px"><div class="btnrow"><button class="btn main wide" id="ovGo">連携する</button></div></div>';
+  h+='<div class="note">連携すると、Overland が取った位置は受け取り口（Cloudflare）にいったん送られ、しろちずが取り込んだあとに消されます。アプリで記録している時間帯の分は、二重にならないように取り込みません。</div>';
   h+="<h2>バックアップ</h2>"+'<div class="card"><div>記録はこの iPhone の中だけにあります。ホーム画面のアイコンを消すと、記録も消えます。</div><div class="note" style="margin-left:0">最後のバックアップ：'+(S.lastBackup?fmtDate(S.lastBackup,true):"まだ")+'</div><div class="btnrow"><button class="btn main wide" id="stSave">バックアップを保存</button><button class="btn wide" id="stLoad">バックアップから戻す</button></div></div>';
   h+="<h2>取り込み</h2>"+'<div class="card"><div>ほかのアプリで記録した GPX・TCX ファイルを、白地図に描きます。</div><div class="btnrow"><button class="btn wide" id="stImport">GPX を取り込む</button></div></div>';
   h+="<h2>出典</h2>"+'<div class="card" style="font-size:13px;color:var(--sub)">市区町村の境界：「国土数値情報（行政区域データ）」（国土交通省）を加工して作成。加工データの配布元はスマートニュース メディア研究所（japan-topography）。<br>答え合わせの地図：OpenFreeMap © OpenMapTiles Data from OpenStreetMap<br>地図の描画：MapLibre GL JS<br>店や施設の情報：OpenStreetMap（OpenFreeMap のタイルと Overpass API）。店の詳細や場所の候補を探すとき、その場所の座標だけを送ります<br>答え合わせの写真：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">地理院タイル</a>（国土地理院）</div>';
@@ -1056,12 +1062,15 @@ function renderSet(){
     const n=e.target.closest("[data-cnt]");if(n){const m=+n.dataset.cnt;S.count[m]=!S.count[m];saveS();recomputeAll();renderSet();return}
     if(e.target.closest("[data-border]")){S.border=!S.border;saveS();restyle();renderSet();return}
     const b=e.target.closest("button");if(!b)return;
+    if(b.id==="ovGo"){ovConnect($("ovCode").value);return}
+    if(b.id==="ovNow"){ovSync(true);return}
+    if(b.id==="ovOff"){if(confirm("連携をやめますか？ 取り込みずみの記録は残ります。Overland 側の記録は、Overland のアプリで止めてください。")){S.ov=null;saveS();renderSet()}return}
     if(b.id==="stSave")backupSave();else if(b.id==="stLoad")$("fBackup").click();else if(b.id==="stImport")$("fGpx").click();
   };
 }
 async function backupSave(){
   if(rec){toast("記録を終えてからバックアップしてください");return}
-  let data;try{data=JSON.stringify({app:"shirochizu",v:1,at:Date.now(),settings:S,walks:walks.map(storeWalk),pins:await dbAll("pins"),places:places.map(storePlace)})}catch(e){toast("バックアップを作れませんでした");return}
+  let data;try{data=JSON.stringify({app:"shirochizu",v:1,at:Date.now(),settings:{...S,ov:null},walks:walks.map(storeWalk),pins:await dbAll("pins"),places:places.map(storePlace)})}catch(e){toast("バックアップを作れませんでした");return}
   const d=new Date(),name="shirochizu-"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".json";
   const done=()=>{S.lastBackup=Date.now();saveS();if(cur==="set")renderSet()};
   try{
@@ -1089,7 +1098,7 @@ $("fBackup").onchange=async e=>{
     await dbClear("walks");await dbClear("pins");await dbClear("places");
     for(const w of ws2)await dbPut("walks",storeWalk(w));for(const p of ps)await dbPut("pins",p);for(const x of pl)await dbPut("places",storePlace(x));
   }catch(_){toast("戻す途中で失敗しました");}
-  const keepBackup=Date.now();S=cleanSettings(o.settings);S.lastBackup=keepBackup;saveS();
+  const keepBackup=Date.now(),keepOv=S.ov;S=cleanSettings(o.settings);S.lastBackup=keepBackup;S.ov=keepOv;saveS();
   await loadAll();applyTheme();renderView();toast("バックアップから戻しました");
 };
 
@@ -1493,6 +1502,81 @@ function syncPlaceM(){
   for(const [id,m] of placeMarkers)if(!ids.has(id)){m.remove();placeMarkers.delete(id)}
 }
 
+/* ===== Overland 連携（画面を閉じたままの記録を、受け取り口から取り込む） ===== */
+let ovBusy=false,ovAt=0;
+// 接続コード（受け取り口のアドレスと合言葉を1つにまとめた文字列）を読む
+function parseConnect(code){
+  try{
+    const b=String(code).trim().replace(/-/g,"+").replace(/_/g,"/"),j=JSON.parse(decodeURIComponent(escape(atob(b))));
+    const u=new URL(j.u);if(u.protocol!=="https:"||typeof j.t!=="string"||j.t.length<16||j.t.length>200)return null;
+    return{url:u.origin,token:j.t,last:0,at:0};
+  }catch(e){return null}
+}
+const ovHead=()=>({Authorization:"Bearer "+S.ov.token});
+// 届いた点を、自動記録のさんぽに足していく
+function ovAppend(rows,touched){
+  const busy=walks.filter(w=>w.src!=="auto").map(w=>[w.start-60000,w.end+60000]);   // アプリで記録した時間帯は二重にしない
+  let w=null;for(const x of walks)if(x.src==="auto"&&(!w||x.start>w.start))w=x;
+  for(const r of rows){
+    if(!Array.isArray(r))continue;const ts=+r[0],lat=+r[1],lon=+r[2],acc=r[3],spd=r[4];
+    if(!Number.isFinite(ts)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)continue;
+    if(acc!=null&&acc>35)continue;
+    if(busy.some(b=>ts>=b[0]&&ts<=b[1]))continue;
+    const t=Math.round(ts/1000);let last=w?w.pts[w.pts.length-1]:null,brk=0;
+    if(last&&t<=last[2])continue;
+    if(last&&t-last[2]>4*3600){w=null;last=null}        // 4時間あいたら、別のさんぽにする
+    if(last){
+      const d=hav(last[0],last[1],lat,lon),dt=t-last[2];
+      if(d/dt>70)continue;                               // 飛びすぎた点は捨てる
+      const v=spd!=null&&spd>=0?spd:d/dt;
+      if(d<(v>7?30:5))continue;                          // 歩きは5m、乗り物は30mより近い点は間引く
+      if(dt>90&&d>200)brk=1;                             // 記録が飛んだ所は線をつながない
+    }
+    if(!w){w={id:uid(),start:ts,end:ts,pts:[],ov:null,name:"",src:"auto"};walks.push(w)}
+    w.pts.push([+lat.toFixed(6),+lon.toFixed(6),t,brk]);w.end=ts;touched.add(w);
+  }
+}
+async function ovSync(manual){
+  if(!S.ov||ovBusy)return;
+  if(rec){if(manual)toast("記録を終えてから取り込んでください");return}
+  ovBusy=true;ovAt=Date.now();let total=0,fail=false;const touched=new Set();
+  try{
+    for(let page=0;page<30;page++){
+      const res=await fetchT(S.ov.url+"/pts?after="+(S.ov.last||0),{headers:ovHead()},20000);
+      if(res.status===401){toast("Overland 連携の合言葉が合いません。設定で連携し直してください");fail=true;break}
+      if(!res.ok){fail=true;break}
+      const j=await res.json(),rows=j&&Array.isArray(j.pts)?j.pts:[];if(!rows.length)break;
+      const lastTs=+rows[rows.length-1][0];if(!Number.isFinite(lastTs)||lastTs<=(S.ov.last||0))break;
+      ovAppend(rows,touched);total+=rows.length;
+      for(const w of touched)if(w.pts.length>=2){prep(w);await dbPut("walks",storeWalk(w))}
+      S.ov.last=lastTs;S.ov.at=Date.now();saveS();
+      // 取り込み終えた分は、受け取り口から消す（消せなくても、次は続きから取るので二重にはならない）
+      fetchT(S.ov.url+"/pts?upto="+lastTs,{method:"DELETE",headers:ovHead()},20000).catch(()=>{});
+      if(!j.more)break;
+    }
+  }catch(e){fail=true}
+  ovBusy=false;
+  if(touched.size){
+    for(const w of touched)prep(w);
+    walks=walks.filter(w=>w.pts.length>=2);recomputeAll();renderView();
+    const msg="Overland から "+total+" 点を取り込みました";
+    if(CANDS.length)toast(msg+"。とどまった場所が "+CANDS.length+" か所あります","場所を登録",()=>askPlaces(CANDS.slice(0,8)));else if(manual)toast(msg);
+  }else if(manual)toast(fail?"受け取り口につながりませんでした":"新しい記録はありませんでした");
+  if(!fail&&!touched.size&&S.ov){S.ov.at=Date.now();saveS()}
+  if(cur==="set")renderSet();
+}
+// アプリを開いたとき・戻ってきたときに、3分以上あいていれば取り込む
+function ovAuto(){if(S.ov&&!rec&&!document.hidden&&Date.now()-ovAt>180000)ovSync(false)}
+async function ovConnect(code){
+  const o=parseConnect(code);if(!o){toast("接続コードを読めませんでした。もう一度コピーして貼り付けてください");return}
+  try{
+    const res=await fetchT(o.url+"/status",{headers:{Authorization:"Bearer "+o.token}},15000);
+    if(res.status===401){toast("合言葉が合いませんでした");return}
+    if(!res.ok){toast("受け取り口につながりませんでした");return}
+  }catch(e){toast("受け取り口につながりませんでした。通信を確かめてください");return}
+  S.ov=o;saveS();renderSet();toast("Overland と連携しました");ovSync(true);
+}
+
 /* ===== お知らせ ===== */
 let toastT=0;
 function toast(msg,act,fn){
@@ -1523,6 +1607,7 @@ async function loadAll(){
   db=await openDB();
   const recovered=await loadAll();
   initMap();
+  setTimeout(ovAuto,1500);
   if(!S.view&&walks.length)fitMap(walks[walks.length-1]._bb);
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   if(!db)toast("この端末では保存の仕組みが使えません。閉じると記録が消えます");
