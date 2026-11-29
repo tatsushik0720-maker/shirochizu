@@ -681,6 +681,70 @@ const PAL={
     road:"#33415a",cas:"#111a28",major:"#4a5d80",majorCas:"#111a28",hwy:"#6c7fa8",hwyCas:"#111a28",
     path:"#2e3a50",rail:"#465269",boundary:"#44526b",label:"#aab6cc",halo:"#172030",waterLabel:"#5d7fa8"}
 };
+// 店や施設のアイコン。色つきの丸い台に、白い絵（24×24 の線画）か文字を載せる。会社のロゴは使わない
+const POI_COLORS={shop:"#ef8a17",food:"#e2574c",move:"#3b7fe0",pub:"#5b6b8c",med:"#e0457b",drug:"#22a06b",green:"#2f9e62",fun:"#8a5cd6",stay:"#0e8f9c"};
+const POI_ICONS={
+  // 生活の店
+  convenience:{g:"shop",n:"コンビニ",d:"M5 10.500V19h14v-8.500M3.500 10l1.800-5h13.400l1.800 5M3.500 10a2.850 2.850 0 005.700 0 2.850 2.850 0 005.600 0 2.850 2.850 0 005.700 0M10 19v-4.500h4V19"},
+  supermarket:{g:"shop",n:"スーパー",d:"M3 5h2.300l2.300 10h9.800l2-7H6.400M9.300 19.300h.01M16.700 19.300h.01",w:2.200},
+  shop:{g:"shop",n:"そのほかの店",d:"M6.200 8.500h11.600l1 11H5.200zM9 8.500V7a3 3 0 016 0v1.500"},
+  bakery:{g:"shop",n:"パン屋",d:"M5 11a4 4 0 014-4h6a4 4 0 014 4 2 2 0 01-1.500 1.900V18h-11v-5.100A2 2 0 015 11zM9.500 10v2.500M14.500 10v2.500"},
+  books:{g:"shop",n:"本屋・図書館",d:"M12 7.200c-2-1.500-5-1.600-7.500-.600v11c2.500-1 5.500-.900 7.500.600 2-1.500 5-1.600 7.500-.600v-11c-2.500-1-5.500-.900-7.500.600zM12 7.200v11"},
+  clothes:{g:"shop",n:"服屋",d:"M8.500 4.500L4 7.500l2 3.500 2-1v9.500h8V10l2 1 2-3.500-4.500-3a3.500 3.500 0 01-7 0z"},
+  hair:{g:"shop",n:"美容室",d:"M7 15.300a2.200 2.200 0 100 4.400 2.200 2.200 0 000-4.400zM7 4.300a2.200 2.200 0 100 4.400 2.200 2.200 0 000-4.400zM8.700 8l10.300 9.500M8.700 16L19 6.500"},
+  pharmacy:{g:"drug",n:"薬局・ドラッグストア",d:"M10.300 5.300l8.400 8.400a3.500 3.500 0 01-5 5l-8.400-8.400a3.500 3.500 0 015-5zM9.500 14.500l5-5"},
+  // 飲食
+  cafe:{g:"food",n:"カフェ",d:"M5 9.500h11V14a4.500 4.500 0 01-4.500 4.500h-2A4.500 4.500 0 015 14zM16 11h1.300a2.200 2.200 0 010 4.400H16M8.300 4.500v2.200M11.700 4.500v2.200"},
+  restaurant:{g:"food",n:"レストラン",d:"M6.500 4v5.500a2.500 2.500 0 005 0V4M9 4v16M17 20v-7M17 13c-1.800-.600-2.500-2.500-2.500-4.800 0-2.200 1-3.700 2.500-4.200z"},
+  fastfood:{g:"food",n:"ファストフード",d:"M5 11.500a7 7 0 0114 0zM4 14.500h16M5.500 17.500h13a2.500 2.500 0 01-2.500 2.500H8a2.500 2.500 0 01-2.500-2.500z"},
+  bar:{g:"food",n:"居酒屋・バー",d:"M5.500 5h13L12 13zM12 13v6.500M8.500 19.500h7"},
+  // 交通と公共
+  station:{g:"move",n:"駅",d:"M7.500 4.500h9a2.500 2.500 0 012.500 2.500v7.500A2.500 2.500 0 0116.500 17h-9A2.500 2.500 0 015 14.500V7a2.500 2.500 0 012.500-2.500zM5 11h14M8.700 14h.01M15.300 14h.01M8.500 17L6.500 20M15.500 17l2 3",w:2},
+  bus:{g:"move",n:"バス停",d:"M6.500 5h11A1.500 1.500 0 0119 6.500V17H5V6.500A1.500 1.500 0 016.500 5zM5 12h14M7.500 17v2.200M16.500 17v2.200M8.300 14.500h.01M15.700 14.500h.01"},
+  parking:{g:"move",n:"駐車場・駐輪場",t:"P"},
+  post:{g:"pub",n:"郵便局",t:"〒"},
+  bank:{g:"pub",n:"銀行・ATM",t:"¥"},
+  school:{g:"pub",n:"学校",t:"文"},
+  toilets:{g:"pub",n:"トイレ",t:"WC",s:9.500},
+  hospital:{g:"med",n:"病院・クリニック",d:"M12 5.500v13M5.500 12h13",w:3.600},
+  // 遊びと自然
+  park:{g:"green",n:"公園",d:"M12 3.500l4.800 6.300h-2.600l4.300 5.700H5.500l4.300-5.700H7.200zM12 15.500V20.500"},
+  shrine:{g:"fun",n:"寺・神社",d:"M3.500 6.200c3.500 1.200 13.500 1.200 17 0M5 10h14M7.500 7V20M16.500 7V20"},
+  sight:{g:"fun",n:"名所",d:"M12 4.200l2.300 4.800 5.300.700-3.900 3.700 1 5.300L12 16.100 7.300 18.700l1-5.300-3.900-3.700 5.300-.700z"},
+  museum:{g:"fun",n:"博物館・美術館",d:"M4 9.500l8-5 8 5zM6.500 10v7M12 10v7M17.500 10v7M4 19.500h16"},
+  hotel:{g:"stay",n:"ホテル・宿",d:"M4 6.500v12M4 14.500h16v4M20 14.500V12a2.500 2.500 0 00-2.500-2.500H10.500v5M7.300 11.800h.01",w:2},
+  sports:{g:"green",n:"スポーツ施設",d:"M12 4.500a7.500 7.500 0 100 15 7.500 7.500 0 000-15zM6.700 6.700c2.200 2.300 2.200 8.300 0 10.600M17.300 6.700c-2.200 2.300-2.200 8.300 0 10.600M4.500 12h15"}
+};
+// 地図データ（OpenMapTiles の poi レイヤー）の subclass / class から、どのアイコンにするか
+const POI_MATCH={
+  convenience:"convenience",supermarket:"supermarket",grocery:"supermarket",greengrocer:"supermarket",
+  bakery:"bakery",pastry:"bakery",confectionery:"bakery",books:"books",library:"books",clothes:"clothes",clothing_store:"clothes",shoes:"clothes",
+  hairdresser:"hair",beauty:"hair",pharmacy:"pharmacy",chemist:"pharmacy",shop:"shop",
+  cafe:"cafe",ice_cream:"cafe",restaurant:"restaurant",food_court:"restaurant",fast_food:"fastfood",bar:"bar",pub:"bar",beer:"bar",biergarten:"bar",
+  station:"station",halt:"station",railway:"station",subway:"station",tram_stop:"station",bus_stop:"bus",bus_station:"bus",bus:"bus",
+  parking:"parking",bicycle_parking:"parking",post_office:"post",post:"post",bank:"bank",atm:"bank",
+  school:"school",kindergarten:"school",college:"school",university:"school",toilets:"toilets",
+  hospital:"hospital",clinic:"hospital",doctors:"hospital",dentist:"hospital",
+  park:"park",garden:"park",playground:"park",place_of_worship:"shrine",attraction:"sight",viewpoint:"sight",castle:"sight",monument:"sight",
+  museum:"museum",art_gallery:"museum",gallery:"museum",hotel:"hotel",lodging:"hotel",guest_house:"hotel",hostel:"hotel",motel:"hotel",
+  sports_centre:"sports",fitness_centre:"sports",stadium:"sports",swimming_pool:"sports",pitch:"sports",swimming:"sports"
+};
+// 種類からアイコンの名前を決める式（まず細かい種類 subclass、なければ大きな分類 class。どちらにもなければアイコンなし）
+const POI_EXPR=(()=>{
+  const m=["match",["get","subclass"]],m2=["match",["get","class"]];
+  for(const k in POI_MATCH){m.push(k,"poi-"+POI_MATCH[k]);m2.push(k,"poi-"+POI_MATCH[k])}
+  m2.push("");m.push(m2);return m;
+})();
+// アイコンの絵を、その場で描いて地図に渡す（直径24ポイント。画面の細かさに合わせて3倍で描く）
+function poiImage(key){
+  const ic=POI_ICONS[key];if(!ic)return null;
+  const R=3,SZ=26*R,c=document.createElement("canvas");c.width=c.height=SZ;
+  const g=c.getContext("2d"),k=SZ/32;g.scale(k,k);
+  g.beginPath();g.arc(16,16,14.2,0,7);g.fillStyle=POI_COLORS[ic.g];g.fill();g.lineWidth=1.8;g.strokeStyle="#fff";g.stroke();
+  if(ic.t){g.fillStyle="#fff";g.font="800 "+(ic.s||15)+"px -apple-system,'Hiragino Sans','Yu Gothic UI',sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(ic.t,16,16.8)}
+  else{g.translate(5.4,5.4);g.scale(.88,.88);g.lineWidth=ic.w||1.9;g.lineCap="round";g.lineJoin="round";g.strokeStyle="#fff";g.stroke(new Path2D(ic.d))}
+  return g.getImageData(0,0,SZ,SZ);
+}
 const GLYPHS="https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 const clsIn=list=>["match",["get","class"],list,true,false];
 // 下地（地面・水・建物・道）。tilt が true なら建物を立体にする
@@ -720,8 +784,11 @@ function labelLayers(C){
   return[
     {id:"lb-water",type:"symbol",source:src,"source-layer":"water_name",minzoom:9,layout:{...text(12),"text-font":["Noto Sans Italic"]},paint:tp(C.waterLabel)},
     {id:"lb-road",type:"symbol",source:src,"source-layer":"transportation_name",minzoom:14,layout:{...text(11),"symbol-placement":"line","symbol-spacing":320},paint:tp()},
-    {id:"lb-poi",type:"symbol",source:src,"source-layer":"poi",minzoom:15,filter:["<=",["get","rank"],["step",["zoom"],8,16,18,17,40,18,9999]],layout:{...text(11),"text-padding":3},paint:tp()},
-    {id:"lb-station",type:"symbol",source:src,"source-layer":"poi",minzoom:12,filter:clsIn(["railway"]),layout:{...text(12,true),"text-padding":4},paint:tp()},
+    {id:"lb-poi",type:"symbol",source:src,"source-layer":"poi",minzoom:14.5,
+      filter:["all",["!=",["get","class"],"railway"],["<=",["get","rank"],["step",["zoom"],6,15,14,16,40,17,9999]]],
+      layout:{...text(11),"icon-image":POI_EXPR,"icon-padding":1,"text-anchor":"top","text-offset":[0,1.15],"text-optional":true,"text-padding":2,"symbol-sort-key":["get","rank"]},paint:tp()},
+    {id:"lb-station",type:"symbol",source:src,"source-layer":"poi",minzoom:12,filter:clsIn(["railway"]),
+      layout:{...text(12,true),"icon-image":"poi-station","icon-size":["interpolate",["linear"],["zoom"],12,.75,15,1],"text-anchor":"top","text-offset":[0,1.1],"text-optional":true,"text-padding":3},paint:tp()},
     {id:"lb-hood",type:"symbol",source:src,"source-layer":"place",minzoom:13,filter:clsIn(["suburb","neighbourhood","quarter"]),layout:text(12),paint:tp()},
     {id:"lb-village",type:"symbol",source:src,"source-layer":"place",minzoom:10,filter:clsIn(["village","hamlet"]),layout:text(12),paint:tp()},
     {id:"lb-town",type:"symbol",source:src,"source-layer":"place",minzoom:7,filter:clsIn(["town"]),layout:text(["interpolate",["linear"],["zoom"],7,11,14,15],true),paint:tp()},
@@ -836,6 +903,7 @@ function initMap(){
   map.on("zoom",()=>vm.classList.toggle("far",map.getZoom()<10));
   map.on("rotate",showNorth);
   map.on("click",onMapClick);
+  map.on("styleimagemissing",e=>{if(e.id&&e.id.startsWith("poi-")&&!map.hasImage(e.id)){const im=poiImage(e.id.slice(4));if(im)map.addImage(e.id,im,{pixelRatio:3})}});
   map.on("error",()=>{});   // 通信がないときのタイルの失敗などは、画面に出さない
   vm.classList.toggle("far",map.getZoom()<10);
 }
