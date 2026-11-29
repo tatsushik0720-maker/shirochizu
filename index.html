@@ -184,6 +184,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
       <button class="fab" id="bLocate" aria-label="現在地"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
       <button class="fab" id="bAnswer" aria-label="答え合わせ"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
       <button class="fab" id="bTilt" aria-label="3D表示"><b>3D</b></button>
+      <button class="fab" id="bNorth" aria-label="北を上に戻す" hidden><svg viewBox="0 0 24 24"><path d="M12 3l4.5 9h-9z" fill="#d63209" stroke="#d63209"/><path d="M12 21l-4.5-9h9z"/></svg></button>
       <button class="fab" id="bPin" aria-label="写真ピン"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
     <div id="recBar">
@@ -686,15 +687,20 @@ function refresh(){
   }
   for(const [id,m] of pinMarkers)if(!ids.has(id)){m.remove();pinMarkers.delete(id)}
 }
-// 3D のときだけ、2本指での回転と傾きの操作を受け付ける
+// 2本指でひねる回転はいつでも受け付ける。傾きを指で変えられるのは 3D のときだけ
 function tiltControls(){
   if(!map)return;
   try{
-    if(S.tilt){map.touchZoomRotate.enableRotation();map.touchPitch.enable();map.dragRotate.enable()}
-    else{map.touchZoomRotate.disableRotation();map.touchPitch.disable();map.dragRotate.disable()}
+    map.touchZoomRotate.enableRotation();map.dragRotate.enable();
+    if(S.tilt)map.touchPitch.enable();else map.touchPitch.disable();
   }catch(e){}
 }
-function applyTilt(){if(!map)return;tiltControls();map.easeTo({pitch:S.tilt?55:0,bearing:S.tilt?map.getBearing():0,duration:500})}
+function applyTilt(){if(!map)return;tiltControls();map.easeTo({pitch:S.tilt?55:0,duration:500})}
+// 北が上でないときだけ、北向きに戻すボタンを出す。矢印は北を指す
+function showNorth(){
+  if(!map)return;const b=map.getBearing(),btn=$("bNorth");
+  btn.hidden=Math.abs(b)<1;btn.firstElementChild.style.transform="rotate("+(-b).toFixed(1)+"deg)";
+}
 function initMap(){
   const v=S.view||{cx:MX(137.6),cy:MY(36.6),z:5.6};
   try{
@@ -706,6 +712,7 @@ function initMap(){
   map.on("dragstart",unfollow);
   map.on("moveend",()=>{const c=map.getCenter();S.view={cx:MX(c.lng),cy:MY(c.lat),z:map.getZoom()+1};saveS()});
   map.on("zoom",()=>vm.classList.toggle("far",map.getZoom()<10));
+  map.on("rotate",showNorth);
   map.on("error",()=>{});   // 通信がないときのタイルの失敗などは、画面に出さない
   vm.classList.toggle("far",map.getZoom()<10);
 }
@@ -848,6 +855,7 @@ $("bAnswer").onclick=()=>{
   if(answer&&!navigator.onLine)toast("実際の地図は通信がつながっているときに出ます");
   restyle();
 };
+$("bNorth").onclick=()=>{if(map)map.easeTo({bearing:0,duration:400})};
 $("bTilt").onclick=()=>{S.tilt=!S.tilt;saveS();$("bTilt").classList.toggle("on",S.tilt);applyTilt();restyle()};
 $("bLock").onclick=()=>{$("lock").hidden=false;updateRecUI()};
 (function(){
