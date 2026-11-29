@@ -235,6 +235,8 @@ h2{font-size:13px;margin:24px 6px 8px}
 .badge:not(.off) .coin::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 38%,rgba(255,255,255,.7) 50%,transparent 62%);background-size:260% 100%;animation:shine 3.6s ease-in-out infinite}
 @keyframes shine{0%,62%{background-position:130% 0}100%{background-position:-70% 0}}
 .badge.off{opacity:.5}
+button.badge{display:block;width:100%;color:inherit;font:inherit;cursor:pointer}
+.badge .pbar{margin:6px 8px 0}
 .badge.off .coin{background:var(--soft);box-shadow:none;border:1.5px dashed var(--border)}
 .badge.off .coin svg{filter:none}
 .pbar{height:4px;border-radius:2px;background:var(--soft);margin-top:6px;overflow:hidden}
@@ -417,13 +419,13 @@ const LS="shirochizu.v1";
 const PALETTE=[["朱","#d63209"],["群青","#1d4ed8"],["緑","#0a8f5b"],["紫","#7c3aed"],["桃","#e11d74"],["橙","#c96a00"],["水","#0e7490"],["墨","#111113"]];
 const MODE_NAME=["徒歩","自転車","乗り物"];
 const THEMES=["auto","light","dark"];
-function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,tilt:false,skip:[],ov:null,lastBackup:0,firstUse:Date.now(),view:null}}
+function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,mesh:false,tilt:false,skip:[],ov:null,lastBackup:0,firstUse:Date.now(),view:null}}
 function cleanSettings(o){
   const d=defaults(); if(!o||typeof o!=="object")return d;
   if(THEMES.includes(o.theme))d.theme=o.theme;
   if(Array.isArray(o.colors))for(let i=0;i<3;i++)if(/^#[0-9a-f]{6}$/i.test(o.colors[i]))d.colors[i]=o.colors[i];
   if(Array.isArray(o.count)){d.count[1]=!!o.count[1];d.count[2]=!!o.count[2]}
-  d.border=!!o.border;d.tilt=!!o.tilt;
+  d.border=!!o.border;d.mesh=!!o.mesh;d.tilt=!!o.tilt;
   if(o.ov&&typeof o.ov==="object"&&typeof o.ov.url==="string"&&/^https:\/\//.test(o.ov.url)&&typeof o.ov.token==="string"&&o.ov.token.length>=16)
     d.ov={url:o.ov.url.slice(0,200),token:o.ov.token.slice(0,200),last:Number.isFinite(o.ov.last)?o.ov.last:0,at:Number.isFinite(o.ov.at)?o.ov.at:0};
   if(Array.isArray(o.skip))d.skip=o.skip.filter(k=>Array.isArray(k)&&Number.isFinite(k[0])&&Number.isFinite(k[1])).slice(-300).map(k=>[k[0],k[1]]);
@@ -488,6 +490,11 @@ function hav(a,b,c,d){const x=(d-b)*RAD*Math.cos((a+c)*.5*RAD),y=(c-a)*RAD;retur
 // 12m 四方のマス
 const CELL=12,ROW=111320/CELL;
 function cellOf(lat,lon){const cy=Math.floor((lat+90)*ROW);const cx=Math.floor((lon+180)*ROW*Math.cos(((cy+.5)/ROW-90)*RAD));return cy*4194304+cx}
+// 訪れた割合を出すための 250m 四方のマス
+const MESH_M=250;
+function meshOf(lat,lon){const my=Math.floor((lat+90)*111320/MESH_M),mx=Math.floor((lon+180)*111320/MESH_M*Math.cos(((my+.5)*MESH_M/111320-90)*RAD));return my*1048576+mx}
+function meshBox(k){const my=Math.floor(k/1048576),mx=k-my*1048576,la0=my*MESH_M/111320-90,la1=(my+1)*MESH_M/111320-90,c=111320/MESH_M*Math.cos(((my+.5)*MESH_M/111320-90)*RAD),lo0=mx/c-180,lo1=(mx+1)/c-180;return[[lo0,la0],[lo1,la0],[lo1,la1],[lo0,la1],[lo0,la0]]}
+let MESH=new Map(),AMESH=new Map(),PREF_M2=[];   // 踏んだマス／市区町村ごとの踏んだマスの数／都道府県の広さ
 const fmtDist=m=>m<1000?Math.round(m)+"<small>m</small>":(m<10000?(m/1000).toFixed(2):(m/1000).toFixed(1))+"<small>km</small>";
 const fmtDistT=m=>m<1000?Math.round(m)+" m":(m<10000?(m/1000).toFixed(2):(m/1000).toFixed(1))+" km";
 function fmtDur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0"):m+":"+String(s).padStart(2,"0")}
@@ -556,7 +563,7 @@ const counted=m=>m===0||!!S.count[m];
 const lvOf=c=>c>=8?4:c>=5?3:c>=3?2:c>=2?1:0;
 function recomputeAll(){
   walks.sort((a,b)=>a.start-b.start);
-  cells=new Map();TOTAL={dist:0,nd:0,n:walks.length};
+  cells=new Map();MESH=new Map();TOTAL={dist:0,nd:0,n:walks.length};
   for(const w of walks){
     if(!w._mx)prep(w);
     const p=w.pts,n=p.length,md=w.ov!=null?new Uint8Array(n).fill(w.ov):classify(w);w._modes=md;
@@ -567,8 +574,8 @@ function recomputeAll(){
       if(!counted(m)){lastC=-1;continue}
       dist+=d;const k=Math.max(1,Math.ceil(d/4)),sd=d/k;
       for(let j=1;j<=k;j++){
-        const f=j/k,c=cellOf(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);
-        if(c!==lastC){lastNew=!cells.has(c)&&!wc.has(c);wc.add(c);lastC=c}
+        const f=j/k,la=a[0]+(b[0]-a[0])*f,lo=a[1]+(b[1]-a[1])*f,c=cellOf(la,lo);
+        if(c!==lastC){lastNew=!cells.has(c)&&!wc.has(c);wc.add(c);lastC=c;const mk=meshOf(la,lo);if(!MESH.has(mk))MESH.set(mk,[la,lo])}
         if(lastNew)nd+=sd;
       }
     }
@@ -601,11 +608,15 @@ function decodeAreas(){
     }
     return Float64Array.from(out);
   };
-  PREFS=A.prefs;AREAS=[];AGRID=new Map();
+  PREFS=A.prefs;AREAS=[];AGRID=new Map();PREF_M2=[];
   for(const [code,pi,name,polys] of A.areas){
     const ps=polys.map(poly=>poly.map(ring));let a=999,b=999,c=-999,d=-999;
     for(const poly of ps){const r=poly[0];for(let i=0;i<r.length;i+=2){if(r[i]<a)a=r[i];if(r[i]>c)c=r[i];if(r[i+1]<b)b=r[i+1];if(r[i+1]>d)d=r[i+1]}}
-    const idx=AREAS.length;AREAS.push({code,pi,name,polys:ps,bb:[a,b,c,d]});
+    // 広さ（平方メートル）。輪郭から求める。穴は引く
+    const kk=Math.cos((b+d)/2*RAD);let m2=0;
+    for(const poly of ps)poly.forEach((r,ri)=>{let sum=0;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2)sum+=r[j]*r[i+1]-r[i]*r[j+1];m2+=(ri?-1:1)*Math.abs(sum)/2*111320*111320*kk});
+    m2=Math.max(m2,MESH_M*MESH_M);PREF_M2[pi]=(PREF_M2[pi]||0)+m2;
+    const idx=AREAS.length;AREAS.push({code,pi,name,polys:ps,bb:[a,b,c,d],m2});
     for(let gx=Math.floor(a*4);gx<=Math.floor(c*4);gx++)for(let gy=Math.floor(b*4);gy<=Math.floor(d*4);gy++){const k=gx*1000+gy;let l=AGRID.get(k);if(!l)AGRID.set(k,l=[]);l.push(idx)}
   }
 }
@@ -623,7 +634,8 @@ function findArea(lat,lon,hint){
   return -1;
 }
 function computeBadges(){
-  badges=new Map();if(!AREAS)return;
+  badges=new Map();AMESH=new Map();if(!AREAS)return;
+  {let h2=-1;for(const q of MESH.values()){h2=findArea(q[0],q[1],h2);if(h2>=0)AMESH.set(h2,(AMESH.get(h2)||0)+1)}}
   let hint=-1;
   for(const w of walks){
     const p=w.pts,n=p.length,md=w._modes;
@@ -653,7 +665,7 @@ function levelOf(m){const km=m/1000;let i=0;while(i<LEVELS.length-1&&km>=LEVELS[
 const vm=$("v-map");
 let map=null,mapReady=false,styleWait=false,pendingFit=null,answer=0,me=null,follow=false,dirty=false;
 const EMPTY=()=>({type:"FeatureCollection",features:[]});
-let tracksGeo=EMPTY(),recGeo=EMPTY(),accGeo=EMPTY(),bordersGeo=null,recShown=false;
+let tracksGeo=EMPTY(),recGeo=EMPTY(),accGeo=EMPTY(),bordersGeo=null,meshGeo=null,recShown=false;
 let headUp=false,course=null,coursePos=null;
 const locBtn=()=>{$("bLocate").classList.toggle("on",follow);$("bLocate").classList.toggle("head",follow&&headUp)};
 const unfollow=()=>{follow=false;headUp=false;locBtn()};
@@ -729,6 +741,7 @@ function makeStyle(){
     L.push({id:"photo",type:"raster",source:"photo",paint:{"raster-opacity":isDark()?.85:1}});
   }
   if(S.border&&bordersGeo){st.sources.borders={type:"geojson",data:bordersGeo};L.push({id:"borders",type:"line",source:"borders",minzoom:7,paint:{"line-color":BORDERC,"line-width":1,"line-dasharray":[3,3]}})}
+  if(S.mesh&&meshGeo){st.sources.mesh={type:"geojson",data:meshGeo};L.push({id:"mesh",type:"fill",source:"mesh",paint:{"fill-color":lineColor(0),"fill-opacity":.16,"fill-outline-color":lineColor(0)}})}
   st.sources.acc={type:"geojson",data:accGeo};st.sources.tracks={type:"geojson",data:tracksGeo};st.sources.rec={type:"geojson",data:recGeo};
   L.push({id:"acc",type:"fill",source:"acc",paint:{"fill-color":"#2878ff","fill-opacity":.12}});
   // 線の太さ：12m のマスに合わせて拡大とともに太くし、通った回数（l）が多いほど太くする
@@ -755,7 +768,7 @@ function lineFeatures(w,out){
   }
 }
 function setSrc(id,data){if(!mapReady)return;const s=map.getSource(id);if(s)s.setData(data)}
-function setTracks(){const f=[];for(const w of walks)lineFeatures(w,f);tracksGeo={type:"FeatureCollection",features:f};setSrc("tracks",tracksGeo);requestDraw()}
+function setTracks(){const f=[];for(const w of walks)lineFeatures(w,f);tracksGeo={type:"FeatureCollection",features:f};setSrc("tracks",tracksGeo);meshGeo=null;if(S.mesh)restyle();requestDraw()}
 function circlePoly(lat,lon,r){const c=[],dy=r/111320,dx=r/(111320*Math.cos(lat*RAD));for(let i=0;i<=40;i++){const a=i/40*2*Math.PI;c.push([lon+dx*Math.cos(a),lat+dy*Math.sin(a)])}return{type:"FeatureCollection",features:[{type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[c]}}]}}
 function buildBorders(){
   if(!AREAS||bordersGeo)return;const f=[];
@@ -763,8 +776,10 @@ function buildBorders(){
     f.push({type:"Feature",properties:{},geometry:{type:"MultiLineString",coordinates:lines}})}
   bordersGeo={type:"FeatureCollection",features:f};
 }
+function buildMesh(){const f=[];for(const k of MESH.keys())f.push({type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[meshBox(k)]}});meshGeo={type:"FeatureCollection",features:f}}
 function restyle(){
   if(S.border)buildBorders();
+  if(S.mesh&&!meshGeo)buildMesh();
   if(!map)return;if(!mapReady){styleWait=true;return}
   try{map.setStyle(makeStyle())}catch(e){}
   requestDraw();
@@ -1105,25 +1120,55 @@ function openWalk(id){
 }
 
 /* ===== バッジ ===== */
+/* 訪れた割合：地域を 250m 四方のマスに区切り、踏んだマスの数 ÷ 地域の広さ（マス何個ぶんか）で出す */
+const fmtPct=v=>v<=0?"0%":v<.01?"0.01%未満":v<1?v.toFixed(2)+"%":v<10?v.toFixed(1)+"%":Math.round(v)+"%";
+const pctArea=idx=>Math.min(100,(AMESH.get(idx)||0)*MESH_M*MESH_M/AREAS[idx].m2*100);
+function prefStat(pi){let mesh=0,got=0,all=0;AREAS.forEach((a,i)=>{if(a.pi!==pi)return;all++;if(badges.has(a.code))got++;mesh+=AMESH.get(i)||0});return{got,all,pct:all?got/all*100:0,area:PREF_M2[pi]?Math.min(100,mesh*MESH_M*MESH_M/PREF_M2[pi]*100):0}}
+function badgeHtml(a,idx,b,col){
+  const pc=b?pctArea(idx):0;
+  return'<button class="badge'+(b?"":" off")+'" data-b="'+idx+'">'+badgeSvg(a,col)+'<div class="n">'+esc(a.name)+'</div><div class="d">'+(b?fmtPct(pc):"まだ")+"</div>"+(b?'<div class="pbar"><i style="width:'+clamp(pc,3,100).toFixed(1)+'%"></i></div>':"")+"</button>";
+}
+let badgeSort="new";
 function renderBadges(){
   const el=$("v-badge");
   if(!AREAS){el.innerHTML='<div class="card" style="color:var(--sub)">市区町村のデータを読み込んでいます…</div>';return}
-  const got=[...badges.entries()].sort((a,b)=>b[1].t-a[1].t),perPref=new Array(PREFS.length).fill(0),allPref=new Array(PREFS.length).fill(0);
-  for(const a of AREAS)allPref[a.pi]++;for(const [,b] of got)perPref[AREAS[b.idx].pi]++;
-  const np=perPref.filter(x=>x>0).length,col=lineColor(0);
+  const got=[...badges.entries()];
+  if(badgeSort==="pct")got.sort((a,b)=>pctArea(b[1].idx)-pctArea(a[1].idx));else got.sort((a,b)=>b[1].t-a[1].t);
+  const st=PREFS.map((p,i)=>prefStat(i)),np=st.filter(x=>x.got>0).length,col=lineColor(0);
   let h='<div class="grid3" style="grid-template-columns:1fr 1fr"><div class="card"><div class="k">市区町村</div><div class="v">'+got.length+"<small>/ "+AREAS.length+'</small></div></div><div class="card"><div class="k">都道府県</div><div class="v">'+np+"<small>/ "+PREFS.length+"</small></div></div></div>";
   h+="<h2>集めたバッジ</h2>";
-  if(!got.length)h+='<div class="card" style="color:var(--sub)">歩いた市区町村の形が、ここにバッジとして集まります。</div>';
-  else h+='<div class="badges">'+got.slice(0,90).map(([c,b])=>{const a=AREAS[b.idx];return'<div class="badge">'+badgeSvg(a,col)+'<div class="n">'+esc(a.name)+'</div><div class="d">'+esc(PREFS[a.pi])+"・"+fmtDay(b.t)+"</div></div>"}).join("")+"</div>"+(got.length>90?'<div class="note">新しい順に90個まで出しています。残りは下の都道府県から見られます。</div>':"");
-  h+='<h2>都道府県ごと</h2><div class="list">'+PREFS.map((p,i)=>'<button class="row" data-p="'+i+'"><div class="grow"><div class="t">'+esc(p)+'</div><div class="pbar"><i style="width:'+(allPref[i]?Math.round(perPref[i]/allPref[i]*100):0)+'%"></i></div></div><div class="r">'+(perPref[i]?'<b style="color:var(--ink)">'+perPref[i]+"</b>":"0")+" / "+allPref[i]+"</div></button>").join("")+"</div>";
-  h+='<div class="note">境界は2021年1月時点のもので、輪郭は粗くしてあります。境目の近くでは隣の市区町村と入れ替わることがあります。</div>';
+  if(!got.length)h+='<div class="card" style="color:var(--sub)">歩いた市区町村の形が、ここにバッジとして集まります。それぞれの地域を何％訪れたかも出ます。</div>';
+  else h+='<div class="seg" style="margin-bottom:10px"><button data-sort="new" class="'+(badgeSort==="new"?"on":"")+'">新しい順</button><button data-sort="pct" class="'+(badgeSort==="pct"?"on":"")+'">訪れた割合が高い順</button></div>'+
+    '<div class="badges">'+got.slice(0,90).map(([c,b])=>badgeHtml(AREAS[b.idx],b.idx,b,col)).join("")+"</div>"+(got.length>90?'<div class="note">90個まで出しています。残りは下の都道府県から見られます。</div>':"");
+  h+='<h2>都道府県ごと</h2><div class="list">'+PREFS.map((p,i)=>{const s=st[i];return'<button class="row" data-p="'+i+'"><div class="grow"><div class="t">'+esc(p)+'</div><div class="pbar"><i style="width:'+Math.round(s.pct)+'%"></i></div></div><div style="text-align:right;white-space:nowrap"><div class="r">'+(s.got?'<b style="color:var(--ink)">'+s.got+"</b>":"0")+" / "+s.all+(s.got?"（"+fmtPct(s.pct)+"）":"")+"</div>"+(s.got?'<div class="s">面積 '+fmtPct(s.area)+"</div>":"")+"</div></button>"}).join("")+"</div>";
+  h+='<div class="note">％は、地域を250m四方のマスに区切って、足を踏み入れたマスの割合を出したものです。山や海など歩けない所も広さに入るので、100％にはなりません。境界は2021年1月時点のもので、輪郭は粗くしてあります。</div>';
   el.innerHTML=h;
-  el.onclick=e=>{const r=e.target.closest("[data-p]");if(r)openPref(+r.dataset.p)};
+  el.onclick=e=>{
+    const s=e.target.closest("[data-sort]");if(s){badgeSort=s.dataset.sort;renderBadges();return}
+    const b=e.target.closest("[data-b]");if(b){openArea(+b.dataset.b);return}
+    const r=e.target.closest("[data-p]");if(r)openPref(+r.dataset.p);
+  };
 }
 function openPref(pi){
-  const col=lineColor(0),list=AREAS.filter(a=>a.pi===pi),n=list.filter(a=>badges.has(a.code)).length;
-  openSheet('<div class="shead"><b>'+esc(PREFS[pi])+"　"+n+" / "+list.length+'</b><button class="x" data-close aria-label="閉じる">✕</button></div><div class="badges">'+
-    list.map(a=>{const b=badges.get(a.code);return'<div class="badge'+(b?"":" off")+'">'+badgeSvg(a,col)+'<div class="n">'+esc(a.name)+'</div><div class="d">'+(b?fmtDay(b.t):"まだ")+"</div></div>"}).join("")+"</div>");
+  const col=lineColor(0),s=prefStat(pi);
+  openSheet('<div class="shead"><b>'+esc(PREFS[pi])+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<div class="grid3" style="grid-template-columns:1fr 1fr;margin-bottom:12px"><div class="card"><div class="k">訪れた市区町村</div><div class="v">'+s.got+"<small>/ "+s.all+"（"+fmtPct(s.pct)+'）</small></div></div><div class="card"><div class="k">面積で見た割合</div><div class="v">'+fmtPct(s.area)+'</div></div></div><div class="badges">'+
+    AREAS.map((a,i)=>a.pi===pi?badgeHtml(a,i,badges.get(a.code),col):"").join("")+"</div>");
+  sheet.onclick=e=>{const b=e.target.closest("[data-b]");if(b)openArea(+b.dataset.b)};
+}
+// 市区町村1つの詳細
+function openArea(idx){
+  const a=AREAS[idx],b=badges.get(a.code),col=lineColor(0),n=AMESH.get(idx)||0,total=Math.max(1,Math.round(a.m2/(MESH_M*MESH_M))),pc=b?pctArea(idx):0;
+  openSheet('<div class="shead"><b>'+esc(a.name)+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<div class="card lvl"><div class="badge'+(b?"":" off")+'" style="border:0;box-shadow:none;background:none;padding:0;animation:none">'+badgeSvg(a,col)+'</div><div class="grow"><div class="k">'+esc(PREFS[a.pi])+'</div><div class="v" style="font-size:30px">'+(b?fmtPct(pc):"まだ")+'</div><div class="pbar" style="height:6px"><i style="width:'+clamp(pc,b?2:0,100).toFixed(1)+'%"></i></div></div></div>'+
+    '<div class="list" style="margin-top:12px"><div class="row"><div class="grow">踏んだマス（250m四方）</div><div class="r">'+n.toLocaleString()+" / 約"+total.toLocaleString()+'</div></div><div class="row"><div class="grow">広さ</div><div class="r">約'+(a.m2/1e6<10?(a.m2/1e6).toFixed(1):Math.round(a.m2/1e6).toLocaleString())+' km²</div></div><div class="row"><div class="grow">はじめて訪れた日</div><div class="r">'+(b?fmtDay(b.t):"—")+"</div></div></div>"+
+    '<div class="btnrow"><button class="btn main wide" id="arShow">地図で見る</button></div>'+
+    '<div class="note">「地図で見る」を押すと、この地域が入るように地図を合わせ、踏んだマスを塗って見せます。塗りは「設定」→「地図」で消せます。</div>');
+  sheet.onclick=e=>{
+    if(!e.target.closest("#arShow"))return;
+    closeSheet();showView("map");unfollow();if(!S.mesh){S.mesh=true;saveS();restyle()}
+    fitMap([MX(a.bb[0]),MY(a.bb[3]),MX(a.bb[2]),MY(a.bb[1])]);
+  };
 }
 
 /* ===== 設定 ===== */
@@ -1133,7 +1178,7 @@ function renderSet(){
   h+="<h2>線の色</h2>"+'<div class="card">'+[0,1,2].map(m=>'<div class="k" style="margin-top:'+(m?10:0)+'px">'+MODE_NAME[m]+'</div><div class="sw">'+PALETTE.map(([n,c])=>'<button data-col="'+m+"|"+c+'" class="'+(S.colors[m]===c?"on":"")+'" aria-label="'+n+'"><i style="background:'+shade(c)+'"></i></button>').join("")+"</div>").join("")+"</div>";
   h+='<div class="note">移動手段は速さから自動で分けます（時速10kmまで徒歩、25kmまで自転車、それより速いと乗り物）。</div>';
   h+="<h2>数え方</h2>"+'<div class="list"><button class="row" data-cnt="1"><div class="grow">自転車の区間を数える</div><span class="tog'+(S.count[1]?" on":"")+'"></span></button><button class="row" data-cnt="2"><div class="grow">乗り物の区間を数える</div><span class="tog'+(S.count[2]?" on":"")+'"></span></button></div><div class="note">数えない区間は線としては描きますが、距離・開拓・バッジには入れません。切り替えると、これまでの記録もすべて数え直します。</div>';
-  h+="<h2>地図</h2>"+'<div class="list"><button class="row" data-border><div class="grow">市区町村の境界をうすく出す</div><span class="tog'+(S.border?" on":"")+'"></span></button></div>';
+  h+="<h2>地図</h2>"+'<div class="list"><button class="row" data-border><div class="grow">市区町村の境界をうすく出す</div><span class="tog'+(S.border?" on":"")+'"></span></button><button class="row" data-mesh><div class="grow">踏んだマス（250m四方）を塗る</div><span class="tog'+(S.mesh?" on":"")+'"></span></button></div>';
   h+="<h2>Overland 連携</h2>";
   if(S.ov)h+='<div class="card"><div>連携中です。記録アプリ Overland が取った位置を、しろちずを開いたときに自動で取り込みます。</div><div class="note" style="margin-left:0">最後に確かめた時刻：'+(S.ov.at?fmtDate(S.ov.at,true):"まだ")+'</div><div class="btnrow"><button class="btn main wide" id="ovNow">いま取り込む</button><button class="btn danger" id="ovOff">連携をやめる</button></div></div>';
   else h+='<div class="card"><div>画面を閉じたまま記録したいときに使います。別のアプリ Overland が取った位置を、岸本さん専用の受け取り口を通して取り込みます。</div><input class="field" id="ovCode" placeholder="接続コードを貼り付ける" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:10px"><div class="btnrow"><button class="btn main wide" id="ovGo">連携する</button></div></div>';
@@ -1147,6 +1192,7 @@ function renderSet(){
     const t=e.target.closest("[data-theme-v]");if(t){S.theme=t.dataset.themeV;saveS();applyTheme();renderSet();return}
     const c=e.target.closest("[data-col]");if(c){const [m,col]=c.dataset.col.split("|");S.colors[+m]=col;saveS();applyTheme();renderSet();return}
     const n=e.target.closest("[data-cnt]");if(n){const m=+n.dataset.cnt;S.count[m]=!S.count[m];saveS();recomputeAll();renderSet();return}
+    if(e.target.closest("[data-mesh]")){S.mesh=!S.mesh;saveS();restyle();renderSet();return}
     if(e.target.closest("[data-border]")){S.border=!S.border;saveS();restyle();renderSet();return}
     const b=e.target.closest("button");if(!b)return;
     if(b.id==="ovGo"){ovConnect($("ovCode").value);return}
