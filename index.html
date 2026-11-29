@@ -55,7 +55,18 @@ main.mapmode{overflow:hidden}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pinM{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);background:#ccc center/cover;cursor:pointer}
 .far .pinM{width:14px;height:14px;border-width:2px;background-image:none!important;background-color:var(--ink)}
-.plM{min-width:30px;height:30px;padding:0 7px;border-radius:15px;background:var(--panel);color:var(--ink);border:2.5px solid var(--acc);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer}
+.plM,.plT{width:34px;height:34px;border-radius:11px;background:var(--bg2);border:2.4px solid currentColor;display:flex;align-items:center;justify-content:center;flex:none}
+.plM{box-shadow:0 2px 8px rgba(0,0,0,.28);cursor:pointer}
+.plM svg,.plT svg{width:22px;height:22px;display:block}
+.lv0{color:#a3a9b5}
+.lv1{color:color-mix(in srgb,var(--acc) 45%,#a3a9b5)}
+.lv2{color:color-mix(in srgb,var(--acc) 72%,#a3a9b5)}
+.lv3{color:var(--acc)}
+.lv4{color:var(--accInk);background:var(--acc);border-color:var(--acc)}
+.ipick{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.ipick button{min-height:46px;border-radius:13px;background:var(--panel);border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.ipick button.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 11%,transparent)}
+.ipick svg{width:24px;height:24px}
 .far .plM{display:none}
 a.btn{text-decoration:none;color:inherit}
 a.btn.main{color:var(--accInk)}
@@ -462,10 +473,10 @@ try{matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>appl
 
 /* ===== 保存（IndexedDB） ===== */
 let db=null;
-const mem={walks:new Map(),pins:new Map(),places:new Map()};
+const mem={walks:new Map(),pins:new Map(),places:new Map(),poi:new Map()};
 function openDB(){return new Promise(res=>{try{
-  const r=indexedDB.open("shirochizu",2);
-  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("walks"))d.createObjectStore("walks",{keyPath:"id"});if(!d.objectStoreNames.contains("pins"))d.createObjectStore("pins",{keyPath:"id"});if(!d.objectStoreNames.contains("places"))d.createObjectStore("places",{keyPath:"id"})};
+  const r=indexedDB.open("shirochizu",3);
+  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("walks"))d.createObjectStore("walks",{keyPath:"id"});if(!d.objectStoreNames.contains("pins"))d.createObjectStore("pins",{keyPath:"id"});if(!d.objectStoreNames.contains("places"))d.createObjectStore("places",{keyPath:"id"});if(!d.objectStoreNames.contains("poi"))d.createObjectStore("poi",{keyPath:"k"})};
   r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null);
 }catch(e){res(null)}})}
 function tx(store,mode,fn){return new Promise((res,rej)=>{
@@ -729,6 +740,44 @@ const POI_MATCH={
   museum:"museum",art_gallery:"museum",gallery:"museum",hotel:"hotel",lodging:"hotel",guest_house:"hotel",hostel:"hotel",motel:"hotel",
   sports_centre:"sports",fitness_centre:"sports",stadium:"sports",swimming_pool:"sports",pitch:"sports",swimming:"sports"
 };
+// 「いつも行く場所」に付けるアイコン。店のアイコン（POI_ICONS）と同じ絵に、暮らしの場所の絵を足す
+const PLACE_EXTRA={
+  home:{n:"家",d:"M4 11.200l8-6.700 8 6.700M6 9.700V19h4.300v-5h3.400v5H18V9.700"},
+  work:{n:"職場",d:"M4.500 8.500h15a1 1 0 011 1V18a1 1 0 01-1 1h-15a1 1 0 01-1-1V9.500a1 1 0 011-1zM9 8.500v-2A1.500 1.500 0 0110.500 5h3A1.500 1.500 0 0115 6.500v2M3.500 13h17"},
+  office:{n:"ビル・役所",d:"M6 20V5h9v15M15 10h3.500v10M4 20h16M9 8.500h3M9 12h3M9 15.500h3"},
+  person:{n:"友だちの家",d:"M12 11.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM5 19.500c.800-3.400 3.500-5 7-5s6.200 1.600 7 5"},
+  heart:{n:"お気に入り",d:"M12 19.500s-7-4.300-7-9.300A3.900 3.900 0 0112 8a3.900 3.900 0 017 2.200c0 5-7 9.300-7 9.300z"},
+  star:{n:"とっておき",d:"M12 4.200l2.300 4.800 5.300.700-3.900 3.700 1 5.300L12 16.100 7.300 18.700l1-5.300-3.900-3.700 5.300-.700z"},
+  flag:{n:"目印",d:"M6 20.500V4.500M6 5.500h11l-2.500 3.500 2.500 3.500H6"},
+  pin:{n:"そのほか",d:"M12 21s-6.500-6-6.500-11a6.500 6.500 0 0113 0c0 5-6.500 11-6.500 11zM12 12.300a2.300 2.300 0 100-4.600 2.300 2.300 0 000 4.600z"},
+  gym:{n:"ジム",d:"M3.500 12h17M6.500 8v8M4 9.500v5M17.500 8v8M20 9.500v5"},
+  bench:{n:"ひと休み",d:"M4 11h16M4 14.500h16M6 14.500V19M18 14.500V19M6 11V7M18 11V7"},
+  mountain:{n:"見晴らし・山",d:"M3 19l6-10 3.500 5.500 2.500-3.500L21 19zM9 9l1.700 2.700"},
+  water:{n:"川・海・池",d:"M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"},
+  flower:{n:"花・庭",d:"M12 9.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM12 4v3M12 17v3M4 12h3M17 12h3M6.300 6.300l2.200 2.200M15.500 15.500l2.200 2.200M17.700 6.300l-2.200 2.200M8.500 15.500l-2.200 2.200"},
+  camera:{n:"撮影スポット",d:"M4.500 8.500h2.800L9 6h6l1.700 2.500h2.800a1 1 0 011 1V18a1 1 0 01-1 1h-15a1 1 0 01-1-1V9.500a1 1 0 011-1zM12 16.600a3.300 3.300 0 100-6.600 3.300 3.300 0 000 6.600z"},
+  music:{n:"音楽・ライブ",d:"M9 18V6l10-2v12M9 18a2.500 2.500 0 11-5 0 2.500 2.500 0 015 0zM19 16a2.500 2.500 0 11-5 0 2.500 2.500 0 015 0z"},
+  bicycle:{n:"自転車置き場",d:"M6.500 18a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM17.500 18a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM6.500 14.500l3.500-6h5l2.500 6M10 8.500l2.500 6M9 6.500h2.500M15 8.500l-1-2.500",w:1.700},
+  car:{n:"車・駐車",d:"M5 16.500v-4l1.800-4.500h10.400L19 12.500v4M5 12.500h14M3.500 16.500h17M7.500 16.500v2M16.500 16.500v2"},
+  onsen:{n:"温泉・銭湯",d:"M5 13h14a7 5.500 0 01-14 0zM9 5c-1 1.500 1 2.500 0 4.500M12 4c-1 1.500 1 2.500 0 4.500M15 5c-1 1.500 1 2.500 0 4.500"},
+  paw:{n:"犬の散歩・動物",d:"M7.300 8.300a1.300 1.300 0 110 2.600 1.300 1.300 0 010-2.600zM12 6.300a1.300 1.300 0 110 2.600 1.300 1.300 0 010-2.600zM16.700 8.300a1.300 1.300 0 110 2.600 1.300 1.300 0 010-2.600zM12 12.200c-2.800 0-4.800 2.300-4.800 4.200 0 1.400 1.200 1.900 2.400 1.600 1.600-.400 3.200-.400 4.800 0 1.200.300 2.400-.200 2.400-1.600 0-1.900-2-4.200-4.800-4.200z",w:1.700},
+  game:{n:"遊び・ゲーム",d:"M7 9h10a4 4 0 014 4v1.500a2.500 2.500 0 01-4.600 1.400L15.500 15h-7l-.900.900A2.500 2.500 0 013 14.500V13a4 4 0 014-4zM7.500 11v3M6 12.500h3M15.500 11.500h.01M17.500 13.500h.01"}
+};
+// 選べる順番（暮らし → 店 → 飲食 → 交通と公共 → 遊びと自然）。店のアイコンの絵（POI_ICONS）も使う
+const PLACE_ORDER=["home","work","person","heart","star","flag","pin","bench",
+  "convenience","supermarket","shop","pharmacy","bakery","books","clothes","hair",
+  "cafe","restaurant","fastfood","bar",
+  "station","bus","bicycle","car","parking","post","bank","school","office","hospital","toilets",
+  "park","flower","water","mountain","shrine","sight","museum","camera","music","game","gym","sports","onsen","hotel","paw"];
+const placeIcon=k=>PLACE_EXTRA[k]||POI_ICONS[k]||PLACE_EXTRA.pin;
+function placeSvg(k){
+  const i=placeIcon(k);
+  return i.t?'<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="'+(i.s?15.3:17)+'" text-anchor="middle" font-size="'+(i.s?9:14)+'" font-weight="800" fill="currentColor">'+i.t+"</text></svg>"
+    :'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+i.d+'" fill="none" stroke="currentColor" stroke-width="'+(i.w||1.9)+'" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+const iconOfPoi=(sub,cls)=>POI_MATCH[sub]||POI_MATCH[cls]||"pin";
+// 行った回数が多いほど濃く出す（0回・1〜2回・3〜5回・6〜10回・11回以上）
+const placeLv=n=>n>=11?4:n>=6?3:n>=3?2:n>=1?1:0;
 // 種類からアイコンの名前を決める式（まず細かい種類 subclass、なければ大きな分類 class。どちらにもなければアイコンなし）
 const POI_EXPR=(()=>{
   const m=["match",["get","subclass"]],m2=["match",["get","class"]];
@@ -899,7 +948,7 @@ function initMap(){
   map.on("load",()=>{mapReady=true;if(styleWait){styleWait=false;restyle()}requestDraw()});
   map.on("dragstart",unfollow);
   map.on("rotatestart",e=>{if(e&&e.originalEvent&&headUp){headUp=false;locBtn()}});   // 指で回したら、自動で回すのをやめる
-  map.on("moveend",()=>{const c=map.getCenter();S.view={cx:MX(c.lng),cy:MY(c.lat),z:map.getZoom()+1};saveS()});
+  map.on("moveend",()=>{const c=map.getCenter();S.view={cx:MX(c.lng),cy:MY(c.lat),z:map.getZoom()+1};saveS();clearTimeout(poiT);poiT=setTimeout(poiPlan,900)});
   map.on("zoom",()=>vm.classList.toggle("far",map.getZoom()<10));
   map.on("rotate",showNorth);
   map.on("click",onMapClick);
@@ -1054,7 +1103,7 @@ $("bLocate").onclick=()=>{
 $("bAnswer").onclick=()=>{
   answer=(answer+1)%3;$("bAnswer").classList.toggle("on",!!answer);
   if(answer&&!navigator.onLine)toast("実際の地図は通信がつながっているときに出ます");
-  restyle();
+  restyle();clearTimeout(poiT);poiT=setTimeout(poiPlan,1500);
 };
 $("bNorth").onclick=()=>{if(map)map.easeTo({bearing:0,duration:400})};
 $("bTilt").onclick=()=>{S.tilt=!S.tilt;saveS();$("bTilt").classList.toggle("on",S.tilt);applyTilt();restyle()};
@@ -1511,7 +1560,7 @@ function decodePoi(buf,z,x,y){
       while(o.p<tags[1]){const k=L.keys[rdVar(o)],vi=rdVar(o);if(k==="name"||k==="name:ja"||k==="class"||k==="subclass")pr[k]=str(vi)}
       const nm=pr["name:ja"]||pr.name;if(!nm)continue;
       const go={u,p:geo[0]};rdVar(go);const px=unzig(rdVar(go)),py=unzig(rdVar(go)),n=Math.pow(2,z);
-      out.push({name:nm,rawName:pr.name||nm,lon:LON((x+px/L.extent)/n),lat:LAT((y+py/L.extent)/n),kind:KIND[pr.subclass]||KIND[pr.class]||""});
+      out.push({name:nm,rawName:pr.name||nm,lon:LON((x+px/L.extent)/n),lat:LAT((y+py/L.extent)/n),kind:KIND[pr.subclass]||KIND[pr.class]||"",icon:iconOfPoi(pr.subclass,pr.class)});
     }
   });
   return out;
@@ -1532,11 +1581,80 @@ async function nearby(lat,lon,r){
     return out.filter(o=>!seen.has(o.name)&&seen.add(o.name));
   }catch(e){return null}
 }
+/* ===== 店の詳細の先読み =====
+   答え合わせの地図で見えている範囲の店の情報を、裏でまとめて取って iPhone に保存しておく。
+   一度見た街は、店を押した瞬間に住所や営業時間が出る。保存は区画（約2km四方）ごとで、30日たったら取り直す */
+const POI_TTL=30*864e5,POI_N=16384,poiMem=new Map(),poiBusy=new Set(),poiFail=new Map();
+let poiQ=[],poiRun=false,poiT=0;
+const POI_SERVERS=["https://overpass.private.coffee/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter","https://overpass-api.de/api/interpreter"];
+const POI_KEEP=["name","name:ja","name:en","brand","amenity","shop","tourism","leisure","office","historic","railway","religion","cuisine","opening_hours","phone","contact:phone","website","contact:website","url","wheelchair","addr:full","addr:postcode","addr:province","addr:county","addr:city","addr:suburb","addr:quarter","addr:neighbourhood","addr:block_number","addr:housenumber"];
+const tileOf=(lat,lon)=>[Math.floor(MX(lon)*POI_N),Math.floor(MY(lat)*POI_N)];
+// 保存してある区画の中身を返す。なければ null
+async function poiTile(x,y){
+  const k="14/"+x+"/"+y;if(poiMem.has(k))return poiMem.get(k);
+  let r=null;try{r=await dbGet("poi",k)}catch(e){}
+  if(r&&Array.isArray(r.e)&&Date.now()-r.t<POI_TTL){poiMem.set(k,r.e);if(poiMem.size>16)poiMem.delete(poiMem.keys().next().value);return r.e}
+  return null;
+}
+// 区画1つぶんの店の情報を取って保存する。公開のサーバーに、順番に1つずつ聞く
+async function poiFetch(x,y){
+  const k="14/"+x+"/"+y;if(poiBusy.has(k)||Date.now()-(poiFail.get(k)||0)<300000)return;poiBusy.add(k);
+  try{
+    const w=LON(x/POI_N),e=LON((x+1)/POI_N),n=LAT(y/POI_N),s2=LAT((y+1)/POI_N);
+    const q="[out:json][timeout:20];nwr("+s2.toFixed(5)+","+w.toFixed(5)+","+n.toFixed(5)+","+e.toFixed(5)+')["name"][~"^(amenity|shop|tourism|leisure|office|craft|historic|healthcare)$"~"."];out tags center;';
+    let els=null;
+    for(const u of POI_SERVERS){
+      try{const res=await fetchT(u,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q)},28000);if(!res.ok)continue;const j=await res.json();if(j&&Array.isArray(j.elements)){els=j.elements;break}}catch(_){}
+    }
+    if(!els){poiFail.set(k,Date.now());return}
+    const out=[];
+    for(const el of els){
+      const t=el.tags;if(!t||!t.name)continue;
+      const la=el.lat!=null?el.lat:el.center&&el.center.lat,lo=el.lon!=null?el.lon:el.center&&el.center.lon;if(!Number.isFinite(la)||!Number.isFinite(lo))continue;
+      const o={};for(const key of POI_KEEP)if(t[key]!=null)o[key]=String(t[key]).slice(0,200);
+      out.push([+la.toFixed(6),+lo.toFixed(6),o]);
+    }
+    poiMem.set(k,out);if(poiMem.size>16)poiMem.delete(poiMem.keys().next().value);
+    await tx("poi","readwrite",(st,m)=>st?st.put({k,t:Date.now(),e:out}):(m.set(k,{k,t:Date.now(),e:out}),undefined)).catch(()=>{});
+  }finally{poiBusy.delete(k)}
+}
+// 見えている範囲の区画を、まだ持っていなければ順に取りに行く
+function poiPlan(){
+  if(answer!==1||!map||map.getZoom()<14.5||!navigator.onLine||document.hidden)return;
+  const b=map.getBounds(),x0=Math.floor(MX(b.getWest())*POI_N),x1=Math.floor(MX(b.getEast())*POI_N),y0=Math.floor(MY(b.getNorth())*POI_N),y1=Math.floor(MY(b.getSouth())*POI_N);
+  if((x1-x0+1)*(y1-y0+1)>6)return;
+  poiQ=[];for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)poiQ.push([x,y]);
+  poiPump();
+}
+async function poiPump(){
+  if(poiRun)return;poiRun=true;
+  try{while(poiQ.length){const [x,y]=poiQ.shift();if(await poiTile(x,y))continue;await poiFetch(x,y)}}finally{poiRun=false}
+}
+// 保存してある中から、名前と場所が合う店を探す
+function poiMatch(ent,name,lat,lon){
+  let best=null,bd=1e9,loose=null,ld=1e9;
+  for(const r of ent){
+    const d=hav(lat,lon,r[0],r[1]);if(d>150)continue;
+    const t=r[2],names=[t["name:ja"],t.name,t["name:en"],t.brand].filter(Boolean);
+    if(names.includes(name)){if(d<bd){bd=d;best=t}}
+    else if(names.some(x=>x.includes(name)||name.includes(x))){if(d<ld){ld=d;loose=t}}
+  }
+  return best||loose;
+}
+// 古くなった保存分を片づける
+function poiClean(){
+  if(!db)return;
+  try{const t=db.transaction("poi","readwrite"),rq=t.objectStore("poi").openCursor();rq.onsuccess=()=>{const c=rq.result;if(c){if(!c.value||Date.now()-c.value.t>POI_TTL)c.delete();c.continue()}}}catch(e){}
+}
+
 // 住所・営業時間・公式サイトなどの細かい情報は、OpenStreetMap の検索サーバー（Overpass）に聞く。
 // 公開のサーバーは混んで返ってこないことがあるので、いくつかに同時に聞いて、最初に返ったものを使う。
 // 戻り値：見つかれば情報、見つからなければ null、どこも返ってこなければ undefined
 const OVERPASS=["https://overpass-api.de/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter","https://overpass.private.coffee/api/interpreter"];
 async function osmTags(name,lat,lon){
+  // 先読みして保存してある分にあれば、それをすぐ返す
+  {const [tx0,ty0]=tileOf(lat,lon),ent=await poiTile(tx0,ty0);
+    if(ent){const hit=poiMatch(ent,name,lat,lon);if(hit)return hit}else poiFetch(tx0,ty0)}
   const q="[out:json][timeout:8];nwr(around:45,"+lat.toFixed(6)+","+lon.toFixed(6)+')["name"];out tags center 60;';
   const ask=async u=>{const res=await fetchT(u,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q)},12000);if(!res.ok)throw new Error("ng");const j=await res.json();if(!j||!Array.isArray(j.elements))throw new Error("ng");return j.elements};
   let els;try{els=await Promise.any(OVERPASS.map(ask))}catch(e){return undefined}
@@ -1557,21 +1675,21 @@ function onMapClick(e){
   const p=e.point,fs=map.queryRenderedFeatures([[p.x-14,p.y-14],[p.x+14,p.y+14]],{layers:ids});
   const f=fs.find(f=>f.properties&&(f.properties["name:ja"]||f.properties.name));if(!f)return;
   const c=f.geometry&&f.geometry.type==="Point"?f.geometry.coordinates:[e.lngLat.lng,e.lngLat.lat];
-  openPoi(f.properties["name:ja"]||f.properties.name,c[1],c[0],KIND[f.properties.subclass]||KIND[f.properties.class]||"");
+  openPoi(f.properties["name:ja"]||f.properties.name,c[1],c[0],KIND[f.properties.subclass]||KIND[f.properties.class]||"",iconOfPoi(f.properties.subclass,f.properties.class));
 }
 let poiTok=0;
-async function openPoi(name,lat,lon,kind){
+async function openPoi(name,lat,lon,kind,icon){
   const tok=++poiTok,g="https://www.google.com/maps/search/"+encodeURIComponent(name)+"/@"+lat.toFixed(6)+","+lon.toFixed(6)+",18z",w="https://www.google.com/search?q="+encodeURIComponent(name);
   const reg=placeOf(lat,lon);
   openSheet('<div class="shead"><b>'+esc(name)+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
     '<div class="note" style="margin:0 0 10px" id="poiKind">'+esc(kind)+'</div>'+
-    '<div class="list" id="poiRows"><div class="row"><div class="grow s">くわしい情報を探しています…（10秒ほどかかることがあります）</div></div></div>'+
+    '<div class="list" id="poiRows"><div class="row"><div class="grow s">くわしい情報を探しています…（初めて見る街では10秒ほどかかることがあります）</div></div></div>'+
     '<div class="btnrow" id="poiSite"></div>'+
     '<div class="btnrow"><a class="btn wide" href="'+esc(g)+'" target="_blank" rel="noopener">Google マップ</a><a class="btn wide" href="'+esc(w)+'" target="_blank" rel="noopener">Web 検索</a></div>'+
     '<div class="btnrow">'+(reg?'<button class="btn wide" id="poiPlace">登録ずみ：'+esc(reg.name)+"（"+reg._v.length+"回）</button>":'<button class="btn wide" id="poiReg">いつも行く場所に登録</button>')+"</div>"+
     '<div class="note">情報は OpenStreetMap のものです。入っていない項目や、古い内容のことがあります。</div>');
   sheet.onclick=e=>{
-    if(e.target.closest("#poiReg")){addPlace({name,lat,lon,kind:($("poiKind")||{}).textContent||kind,src:"poi"});closeSheet();toast("「"+name+"」を登録しました")}
+    if(e.target.closest("#poiReg")){addPlace({name,lat,lon,kind:($("poiKind")||{}).textContent||kind,src:"poi",icon:icon||"pin"});closeSheet();toast("「"+name+"」を登録しました")}
     else if(e.target.closest("#poiPlace")){openPlace(reg.id)}
   };
   const t=await osmTags(name,lat,lon);if(tok!==poiTok||!$("poiRows"))return;
@@ -1593,9 +1711,9 @@ function cleanPlace(p){
   if(!p||typeof p!=="object")return null;const la=+p.lat,lo=+p.lon;
   if(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180)return null;
   const name=typeof p.name==="string"?p.name.trim().slice(0,40):"";if(!name)return null;
-  return{id:typeof p.id==="string"&&p.id?p.id:uid(),name,lat:la,lon:lo,kind:typeof p.kind==="string"?p.kind.slice(0,20):"",t:Number.isFinite(+p.t)?+p.t:Date.now(),src:typeof p.src==="string"?p.src.slice(0,10):"manual",_v:[]};
+  return{id:typeof p.id==="string"&&p.id?p.id:uid(),name,lat:la,lon:lo,kind:typeof p.kind==="string"?p.kind.slice(0,20):"",t:Number.isFinite(+p.t)?+p.t:Date.now(),src:typeof p.src==="string"?p.src.slice(0,10):"manual",icon:typeof p.icon==="string"&&(PLACE_EXTRA[p.icon]||POI_ICONS[p.icon])?p.icon:"pin",_v:[]};
 }
-const storePlace=p=>({id:p.id,name:p.name,lat:p.lat,lon:p.lon,kind:p.kind,t:p.t,src:p.src});
+const storePlace=p=>({id:p.id,name:p.name,lat:p.lat,lon:p.lon,kind:p.kind,t:p.t,src:p.src,icon:p.icon});
 // 記録の中から、とどまった場所を探す（何度呼んでも同じ結果になる）
 function computeStays(){
   STAYS=[];
@@ -1634,7 +1752,7 @@ function renderPlaces(){
   h+='<div class="btnrow"><button class="btn main wide" id="plAdd">場所を登録</button></div>';
   h+="<h2>いつも行く場所</h2>";
   if(!list.length)h+='<div class="card" style="color:var(--sub)">まだ登録がありません。5分以上とどまった場所があると、記録を終えたときに「ここはどんな場所ですか？」と聞きます。上のボタンから自分で登録することもできます。</div>';
-  else h+='<div class="list">'+list.map(p=>{const n=p._v.length,l=n?p._v[n-1]:null;return'<button class="row" data-pl="'+esc(p.id)+'"><div class="grow"><div class="t">'+esc(p.name)+'</div><div class="s">'+esc(p.kind||"場所")+(l?"　最後 "+fmtDay(l.t0):"　まだ記録なし")+'</div></div><div class="v" style="font-size:20px">'+n+"<small>回</small></div></button>"}).join("")+"</div>";
+  else h+='<div class="list">'+list.map(p=>{const n=p._v.length,l=n?p._v[n-1]:null;return'<button class="row" data-pl="'+esc(p.id)+'"><span class="plT lv'+placeLv(n)+'">'+placeSvg(p.icon)+'</span><div class="grow"><div class="t">'+esc(p.name)+'</div><div class="s">'+esc(p.kind||"場所")+(l?"　最後 "+fmtDay(l.t0):"　まだ記録なし")+'</div></div><div class="v" style="font-size:20px">'+n+"<small>回</small></div></button>"}).join("")+"</div>";
   if(CANDS.length){
     h+="<h2>とどまったことのある場所（未登録）</h2>"+'<div class="list">'+CANDS.slice(0,30).map((c,i)=>{const s=c.stays[c.stays.length-1];return'<button class="row" data-cand="'+i+'"><div class="grow"><div class="t">'+fmtDate(s.t0,true)+'</div><div class="s">約'+Math.round((s.t1-s.t0)/60000)+"分"+(c.stays.length>1?"　これまでに"+c.stays.length+"回":"")+'</div></div><div class="r">登録する</div></button>'}).join("")+"</div>";
   }
@@ -1661,9 +1779,9 @@ async function askNext(){
     '<div class="btnrow"><button class="btn main wide" id="aqSave">この名前で登録</button></div>'+
     '<div class="btnrow"><button class="btn wide" id="aqShow">地図で見る</button>'+(c.manual?"":'<button class="btn wide" id="aqSkip">登録しない</button><button class="btn wide" id="aqLater">あとで</button>')+"</div>",()=>{askQ=[];if(cur==="place")renderPlaces()});
   let found=[];
-  const reg=(name,kind)=>{name=String(name||"").trim();if(!name){toast("名前を入れてください");return}addPlace({name,lat:c.lat,lon:c.lon,kind:kind||"",src:c.manual?"manual":"auto"});toast("「"+name+"」を登録しました");const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()};
+  const reg=(name,kind,icon)=>{name=String(name||"").trim();if(!name){toast("名前を入れてください");return}addPlace({name,lat:c.lat,lon:c.lon,kind:kind||"",src:c.manual?"manual":"auto",icon:icon||"pin"});toast("「"+name+"」を登録しました");const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()};
   sheet.onclick=e=>{
-    const b=e.target.closest("[data-nb]");if(b){const o=found[+b.dataset.nb];if(o)reg(o.name,o.kind);return}
+    const b=e.target.closest("[data-nb]");if(b){const o=found[+b.dataset.nb];if(o)reg(o.name,o.kind,o.icon);return}
     if(e.target.closest("#aqSave"))reg($("aqName").value,"");
     else if(e.target.closest("#aqSkip")){S.skip.push([+c.lat.toFixed(5),+c.lon.toFixed(5)]);if(S.skip.length>300)S.skip.shift();saveS();computePlaces();const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()}
     else if(e.target.closest("#aqLater")){const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()}
@@ -1677,11 +1795,14 @@ function openPlace(id){
   const p=places.find(x=>x.id===id);if(!p)return;const v=p._v;
   openSheet('<div class="shead"><b>'+esc(p.kind||"場所")+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
     '<input class="field" id="plName" maxlength="40" value="'+esc(p.name)+'">'+
+    '<h2>アイコン</h2><div class="ipick">'+PLACE_ORDER.map(k=>'<button data-ic="'+k+'" class="'+(p.icon===k?"on":"")+'" aria-label="'+esc(placeIcon(k).n)+'">'+placeSvg(k)+"</button>").join("")+'</div><div class="note">地図には、このアイコンで出ます。行った回数が多いほど濃い色になります。</div>'+
     '<div class="grid3" style="grid-template-columns:1fr 1fr;margin-top:12px"><div class="card"><div class="k">行った回数</div><div class="v">'+v.length+'<small>回</small></div></div><div class="card"><div class="k">最後に行った日</div><div class="v" style="font-size:18px">'+(v.length?fmtDay(v[v.length-1].t0):"—")+"</div></div></div>"+
     (v.length?"<h2>行った記録</h2>"+'<div class="list">'+v.slice(-30).reverse().map(x=>'<div class="row"><div class="grow">'+fmtDate(x.t0,true)+'</div><div class="r">約'+Math.max(1,Math.round((x.t1-x.t0)/60000))+"分</div></div>").join("")+"</div>":"")+
     '<div class="btnrow"><button class="btn wide" id="plShow">地図で見る</button><button class="btn danger" id="plDel">消す</button></div>',()=>{if(cur==="place")renderPlaces();requestDraw()});
   sheet.oninput=e=>{if(e.target.id==="plName"){const n=e.target.value.trim().slice(0,40);if(n){p.name=n;dbPut("places",storePlace(p))}}};
   sheet.onclick=e=>{
+    const ic=e.target.closest("[data-ic]");
+    if(ic){p.icon=ic.dataset.ic;dbPut("places",storePlace(p));sheet.querySelectorAll("[data-ic]").forEach(b=>b.classList.toggle("on",b===ic));requestDraw();return}
     if(e.target.closest("#plShow")){closeSheet();showView("map");unfollow();goTo(p.lat,p.lon,true)}
     else if(e.target.closest("#plDel")){
       places=places.filter(x=>x!==p);dbDel("places",p.id);computePlaces();closeSheet();requestDraw();
@@ -1689,7 +1810,7 @@ function openPlace(id){
     }
   };
 }
-// 登録した場所の印（行った回数）を地図に出す
+// 登録した場所を、選んだアイコンで地図に出す（行った回数が多いほど濃い色）
 const placeMarkers=new Map();
 function syncPlaceM(){
   const ids=new Set();
@@ -1698,7 +1819,8 @@ function syncPlaceM(){
     if(m&&m._p!==p){m.remove();m=null}
     if(!m){const el=document.createElement("div");el.className="plM";el.addEventListener("click",e=>{e.stopPropagation();openPlace(p.id)});
       m=new maplibregl.Marker({element:el}).setLngLat([p.lon,p.lat]).addTo(map);m._p=p;placeMarkers.set(p.id,m)}
-    m.getElement().textContent=p._v.length;
+    {const el=m.getElement(),lv=placeLv(p._v.length),key=p.icon+"|"+lv;
+      if(el._k!==key){el._k=key;el.classList.remove("lv0","lv1","lv2","lv3","lv4");el.classList.add("lv"+lv);el.innerHTML=placeSvg(p.icon)}}
   }
   for(const [id,m] of placeMarkers)if(!ids.has(id)){m.remove();placeMarkers.delete(id)}
 }
@@ -1809,6 +1931,7 @@ async function loadAll(){
   const recovered=await loadAll();
   initMap();
   setTimeout(ovAuto,1500);
+  setTimeout(poiClean,8000);
   if(!S.view&&walks.length)fitMap(walks[walks.length-1]._bb);
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   if(!db)toast("この端末では保存の仕組みが使えません。閉じると記録が消えます");
