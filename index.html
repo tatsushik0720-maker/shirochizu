@@ -192,6 +192,13 @@ textarea.field{resize:none;height:84px;display:block}
 .top{height:0;padding:0!important;border:0;background:none;position:relative;z-index:6;display:block}
 .top .pill{position:absolute;left:12px;right:12px;top:var(--pillTop);border-radius:24px;padding:0 18px}
 .ph{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#topInfo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pgrid button{aspect-ratio:1;border-radius:12px;background:var(--soft) center/cover}
+.agrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+.agrid button{background:var(--panel);border:1px solid var(--glassLine);border-radius:18px;overflow:hidden;text-align:left;box-shadow:0 2px 12px rgba(20,30,60,.06)}
+.agrid img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:var(--soft)}
+.agrid .n{font-size:13px;font-weight:700;padding:8px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tdy{display:flex;border-top:1px solid var(--line);padding:7px 0 10px}
 .tdy>div{flex:1;min-width:0}
 .tdy .v{font-size:20px;letter-spacing:-.01em}
@@ -292,7 +299,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
 <div class="top"><div class="pill glass">
   <div class="ph"><h1 id="ttl">しろちず</h1><div id="topInfo"></div></div>
   <div class="tdy" id="today">
-    <div><div class="k">通った道</div><div class="v" id="tdAll">0<small>m</small></div></div>
+    <div><div class="k" id="tdLab">通った道</div><div class="v" id="tdAll">0<small>m</small></div></div>
     <div><div class="k">開拓</div><div class="v" id="tdNew">0<small>m</small></div></div>
     <div><div class="k">歩数（推定）</div><div class="v" id="tdStep">0<small>歩</small></div></div>
   </div>
@@ -309,6 +316,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
       <button class="fab" id="bPin" aria-label="写真ピン"><svg viewBox="0 0 24 24"><path d="M4.5 8.5h2.8L9 6h6l1.7 2.5h2.8a1 1 0 011 1V18a1 1 0 01-1 1h-15a1 1 0 01-1-1V9.500a1 1 0 011-1z"/><circle cx="12" cy="13.3" r="3.3"/></svg></button>
     </div>
     <div id="recBar">
+      <button class="btn glass" id="tfChip" hidden style="min-height:44px;font-size:13px"></button>
       <div id="recPanel" hidden>
         <div class="rhead"><span class="live"><i></i>記録中</span><span class="chip" id="rMode">徒歩</span></div>
         <div class="rtime" id="rTime">0:00</div>
@@ -326,7 +334,10 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
   </section>
   <section id="v-log" class="view" hidden></section>
   <section id="v-place" class="view" hidden></section>
-  <section id="v-badge" class="view" hidden></section>
+  <section id="v-badge" class="view" hidden>
+    <div class="seg" id="colSeg" style="margin-bottom:16px"><button data-col="badge" class="on">バッジ</button><button data-col="tabi">旅</button><button data-col="album">アルバム</button></div>
+    <div id="colBody"></div>
+  </section>
   <section id="v-set" class="view" hidden></section>
 </main>
 
@@ -334,7 +345,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
   <button data-v="map" class="on"><svg viewBox="0 0 24 24"><path d="M9 4.2L3.5 6.4v13.4L9 17.600l6 2.200 5.500-2.200V4.2L15 6.4z"/><path d="M9 4.2v13.4M15 6.4v13.4"/></svg>地図</button>
   <button data-v="log"><svg viewBox="0 0 24 24"><circle cx="6" cy="18.300" r="2.200"/><circle cx="18" cy="5.700" r="2.200"/><path d="M8.200 18.300H14a3.150 3.150 0 000-6.300h-4a3.150 3.150 0 010-6.300h5.800"/></svg>記録</button>
   <button data-v="place"><svg viewBox="0 0 24 24"><path d="M12 21.200s-6.700-6.100-6.700-11.200a6.700 6.700 0 0113.400 0c0 5.100-6.700 11.200-6.700 11.200z"/><circle cx="12" cy="10" r="2.400"/></svg>場所</button>
-  <button data-v="badge"><svg viewBox="0 0 24 24"><path d="M12 2.800l2.300 1.900 3-.2.800 2.900 2.500 1.600-1.100 2.800 1.100 2.800-2.500 1.600-.8 2.900-3-.2-2.300 1.900-2.300-1.900-3 .2-.8-2.900-2.500-1.600 1.100-2.800-1.100-2.800 2.500-1.600.8-2.900 3 .2z"/><path d="M8.800 11.900l2.200 2.200 4.200-4.300"/></svg>バッジ</button>
+  <button data-v="badge"><svg viewBox="0 0 24 24"><path d="M12 2.800l2.300 1.900 3-.2.800 2.900 2.500 1.600-1.100 2.800 1.100 2.800-2.500 1.600-.8 2.900-3-.2-2.300 1.900-2.300-1.900-3 .2-.8-2.900-2.500-1.600 1.100-2.800-1.100-2.800 2.500-1.600.8-2.900 3 .2z"/><path d="M8.800 11.900l2.200 2.200 4.200-4.300"/></svg>集める</button>
   <button data-v="set"><svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.300"/><circle cx="8.500" cy="17" r="2.300"/></svg>設定</button>
 </div></nav>
 
@@ -370,6 +381,8 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
 <div id="toast" hidden><span id="toastMsg"></span><button id="toastAct" hidden></button></div>
 <input type="file" id="fGpx" multiple hidden>
 <input type="file" id="fPhoto" accept="image/*" hidden>
+<input type="file" id="fPhotos" accept="image/*" multiple hidden>
+<input type="file" id="fAlbum" accept="image/*" multiple hidden>
 <input type="file" id="fBackup" hidden>
 
 <script>/**
@@ -451,7 +464,7 @@ function cleanSettings(o){
   if(THEMES.includes(o.theme))d.theme=o.theme;
   if(Array.isArray(o.colors))for(let i=0;i<3;i++)if(/^#[0-9a-f]{6}$/i.test(o.colors[i]))d.colors[i]=o.colors[i];
   if(Array.isArray(o.count)){d.count[1]=!!o.count[1];d.count[2]=!!o.count[2]}
-  d.border=!!o.border;d.mesh=!!o.mesh;d.tilt=!!o.tilt;
+  d.border=!!o.border;d.mesh=!!o.mesh;d.tilt=!!o.tilt;d.topTrip=!!o.topTrip;
   if([55,60,65,70,75,80,85].includes(o.stride))d.stride=o.stride;
   if([0,5,10,30].includes(o.trip))d.trip=o.trip;if([0,5,10,30].includes(o.tripApplied))d.tripApplied=o.tripApplied;
   if(o.ov&&typeof o.ov==="object"&&typeof o.ov.url==="string"&&/^https:\/\//.test(o.ov.url)&&typeof o.ov.token==="string"&&o.ov.token.length>=16)
@@ -490,10 +503,10 @@ try{matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>appl
 
 /* ===== 保存（IndexedDB） ===== */
 let db=null;
-const mem={walks:new Map(),pins:new Map(),places:new Map(),poi:new Map()};
+const mem={walks:new Map(),pins:new Map(),places:new Map(),poi:new Map(),tabis:new Map(),albums:new Map()};
 function openDB(){return new Promise(res=>{try{
-  const r=indexedDB.open("shirochizu",3);
-  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("walks"))d.createObjectStore("walks",{keyPath:"id"});if(!d.objectStoreNames.contains("pins"))d.createObjectStore("pins",{keyPath:"id"});if(!d.objectStoreNames.contains("places"))d.createObjectStore("places",{keyPath:"id"});if(!d.objectStoreNames.contains("poi"))d.createObjectStore("poi",{keyPath:"k"})};
+  const r=indexedDB.open("shirochizu",4);
+  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("walks"))d.createObjectStore("walks",{keyPath:"id"});if(!d.objectStoreNames.contains("pins"))d.createObjectStore("pins",{keyPath:"id"});if(!d.objectStoreNames.contains("places"))d.createObjectStore("places",{keyPath:"id"});if(!d.objectStoreNames.contains("poi"))d.createObjectStore("poi",{keyPath:"k"});if(!d.objectStoreNames.contains("tabis"))d.createObjectStore("tabis",{keyPath:"id"});if(!d.objectStoreNames.contains("albums"))d.createObjectStore("albums",{keyPath:"id"})};
   r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null);
 }catch(e){res(null)}})}
 function tx(store,mode,fn){return new Promise((res,rej)=>{
@@ -610,7 +623,7 @@ const counted=m=>m===0||!!S.count[m];
 const lvOf=c=>c>=8?4:c>=5?3:c>=3?2:c>=2?1:0;
 function recomputeAll(){
   walks.sort((a,b)=>a.start-b.start);
-  cells=new Map();MESH=new Map();DAYS=new Map();_d0=_d1=0;TOTAL={dist:0,nd:0,n:walks.length};
+  cells=new Map();MESH=new Map();DAYS=new Map();_d0=_d1=0;tabiReset();TOTAL={dist:0,nd:0,n:walks.length};
   for(const w of walks){
     if(!w._mx)prep(w);
     const p=w.pts,n=p.length,md=w.ov!=null?new Uint8Array(n).fill(w.ov):classify(w);w._modes=md;
@@ -620,12 +633,14 @@ function recomputeAll(){
       const a=p[i-1],b=p[i];if(b[3]){lastC=-1;continue}
       const d=hav(a[0],a[1],b[0],b[1]),m=md[i];byMode[m]+=d;
       const dy=dayOf(b[2]?b[2]*1000:w.start);dy.all+=d;if(m===0)dy.walk+=d;
+      const tp=b[2]?tabiOf(b[2]*1000):null;let tpd=null;
+      if(tp){tp._all+=d;tp._by[m]+=d;if(m===0)tp._walk+=d;tpd=tp._d.get(dy.k);if(!tpd){tpd={k:dy.k,t:dy.t,all:0,nd:0,walk:0};tp._d.set(dy.k,tpd)}tpd.all+=d;if(m===0)tpd.walk+=d}
       if(!counted(m)){lastC=-1;continue}
       dist+=d;const k=Math.max(1,Math.ceil(d/4)),sd=d/k;
       for(let j=1;j<=k;j++){
         const f=j/k,la=a[0]+(b[0]-a[0])*f,lo=a[1]+(b[1]-a[1])*f,c=cellOf(la,lo);
         if(c!==lastC){lastNew=!cells.has(c)&&!wc.has(c);wc.add(c);lastC=c;const mk=meshOf(la,lo);if(!MESH.has(mk))MESH.set(mk,[la,lo])}
-        if(lastNew){nd+=sd;dy.nd+=sd}
+        if(lastNew){nd+=sd;dy.nd+=sd;if(tp){tp._nd+=sd;tpd.nd+=sd}}
       }
     }
     for(const c of wc)cells.set(c,(cells.get(c)||0)+1);
@@ -923,7 +938,7 @@ function lineFeatures(w,out){
   }
 }
 function setSrc(id,data){if(!mapReady)return;const s=map.getSource(id);if(s)s.setData(data)}
-function setTracks(){const f=[];for(const w of walks)lineFeatures(w,f);tracksGeo={type:"FeatureCollection",features:f};setSrc("tracks",tracksGeo);meshGeo=null;if(S.mesh)restyle();requestDraw()}
+function setTracks(){const f=[];for(const w of (tabiFilter?tabiWalks(tabiFilter):walks))lineFeatures(w,f);tracksGeo={type:"FeatureCollection",features:f};setSrc("tracks",tracksGeo);meshGeo=null;if(S.mesh)restyle();requestDraw()}
 function circlePoly(lat,lon,r){const c=[],dy=r/111320,dx=r/(111320*Math.cos(lat*RAD));for(let i=0;i<=40;i++){const a=i/40*2*Math.PI;c.push([lon+dx*Math.cos(a),lat+dy*Math.sin(a)])}return{type:"FeatureCollection",features:[{type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[c]}}]}}
 function buildBorders(){
   if(!AREAS||bordersGeo)return;const f=[];
@@ -1219,15 +1234,19 @@ $("fGpx").onchange=e=>{const fs=[...e.target.files];e.target.value="";if(fs.leng
 
 /* ===== 画面の切り替え ===== */
 let cur="map";
-const TITLES={map:"しろちず",log:"記録",place:"場所",badge:"バッジ",set:"設定"};
+const TITLES={map:"しろちず",log:"記録",place:"場所",badge:"集める",set:"設定"};
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b)showView(b.dataset.v)});
 // 上の帯：地図の画面では今日の日付と数字、ほかの画面では開拓の合計
 function updateTop(){
   const onMap=cur==="map";$("today").hidden=!onMap;
   if(!onMap){$("topInfo").innerHTML=TOTAL.n?"開拓 "+fmtDistT(TOTAL.nd):"";return}
-  const now=new Date(),d=DAYS.get(dayKey(now))||{all:0,nd:0,walk:0};
+  const now=new Date(),tb=tabiNow(),useT=!!(tb&&S.topTrip);
+  const d=useT?{all:tb._all,nd:tb._nd,walk:tb._walk}:(DAYS.get(dayKey(now))||{all:0,nd:0,walk:0});
   const all=d.all+(rec?rec.all||0:0),nd=d.nd+(rec?rec.nd||0:0),walk=d.walk+(rec?rec.walk||0:0);
-  $("topInfo").textContent="きょう "+(now.getMonth()+1)+"/"+now.getDate()+"（"+WD[now.getDay()]+"）";
+  const day="きょう "+(now.getMonth()+1)+"/"+now.getDate()+"（"+WD[now.getDay()]+"）";
+  // 旅の途中は、旅の名前と何日目かを出す。帯を押すと「今日」と「この旅の合計」が切り替わる
+  $("topInfo").textContent=tb?(useT?tb.name+"・"+tabiDayNo(tb)+"日目までの合計":tb.name+" "+tabiDayNo(tb)+"日目・"+day):day;
+  $("tdLab").textContent=useT?"この旅で通った道":"通った道";
   $("tdAll").innerHTML=fmtDist(all);$("tdNew").innerHTML=fmtDist(nd);$("tdStep").innerHTML=stepsOf(walk).toLocaleString()+"<small>歩</small>";
 }
 function showView(v){
@@ -1235,7 +1254,7 @@ function showView(v){
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   $("ttl").textContent=TITLES[v];updateTop();$("main").classList.toggle("mapmode",v==="map");$("main").scrollTop=0;renderView();
 }
-function renderView(){if(cur==="map")mapShown();else if(cur==="log")renderLog();else if(cur==="place")renderPlaces();else if(cur==="badge")renderBadges();else renderSet()}
+function renderView(){if(cur==="map")mapShown();else if(cur==="log")renderLog();else if(cur==="place")renderPlaces();else if(cur==="badge")renderCollect();else renderSet()}
 function weekStart(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()}
 let logLimit=50,logTab="day",dayLimit=14;
 function modeDots(w){let s="";for(let m=0;m<3;m++)if(w._by&&w._by[m]>30)s+='<i style="background:'+lineColor(m)+'"></i>';return'<span class="dots">'+s+"</span>"}
@@ -1355,7 +1374,7 @@ function badgeHtml(a,idx,b,col){
 }
 let badgeSort="new";
 function renderBadges(){
-  const el=$("v-badge");
+  const el=$("colBody");
   if(!AREAS){el.innerHTML='<div class="card" style="color:var(--sub)">市区町村のデータを読み込んでいます…</div>';return}
   const got=[...badges.entries()];
   if(badgeSort==="pct")got.sort((a,b)=>pctArea(b[1].idx)-pctArea(a[1].idx));else got.sort((a,b)=>b[1].t-a[1].t);
@@ -1436,7 +1455,7 @@ function renderSet(){
 }
 async function backupSave(){
   if(rec){toast("記録を終えてからバックアップしてください");return}
-  let data;try{data=JSON.stringify({app:"shirochizu",v:1,at:Date.now(),settings:{...S,ov:null},walks:walks.map(storeWalk),pins:await dbAll("pins"),places:places.map(storePlace)})}catch(e){toast("バックアップを作れませんでした");return}
+  let data;try{data=JSON.stringify({app:"shirochizu",v:1,at:Date.now(),settings:{...S,ov:null},walks:walks.map(storeWalk),pins:await dbAll("pins"),places:places.map(storePlace),tabis:tabis.map(storeTabi),albums:albums.map(storeAlbum)})}catch(e){toast("バックアップを作れませんでした");return}
   const d=new Date(),name="shirochizu-"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".json";
   const done=()=>{S.lastBackup=Date.now();saveS();if(cur==="set")renderSet()};
   try{
@@ -1461,8 +1480,10 @@ $("fBackup").onchange=async e=>{
   const seen=new Set(),ws2=ws.filter(w=>!seen.has(w.id)&&seen.add(w.id));
   if(!confirm("今の記録（"+walks.length+"件）を、バックアップの内容（さんぽ "+ws2.length+"件・写真ピン "+ps.length+"件・場所 "+pl.length+"か所）に置き換えます。よろしいですか？"))return;
   try{
-    await dbClear("walks");await dbClear("pins");await dbClear("places");
+    await dbClear("walks");await dbClear("pins");await dbClear("places");await dbClear("tabis");await dbClear("albums");
     for(const w of ws2)await dbPut("walks",storeWalk(w));for(const p of ps)await dbPut("pins",p);for(const x of pl)await dbPut("places",storePlace(x));
+    for(const x of (Array.isArray(o.tabis)?o.tabis:[]).map(cleanTabi).filter(Boolean))await dbPut("tabis",storeTabi(x));
+    for(const x of (Array.isArray(o.albums)?o.albums:[]).map(cleanAlbum).filter(Boolean))await dbPut("albums",storeAlbum(x));
   }catch(_){toast("戻す途中で失敗しました");}
   const keepBackup=Date.now(),keepOv=S.ov;S=cleanSettings(o.settings);S.lastBackup=keepBackup;S.ov=keepOv;saveS();
   await loadAll();applyTheme();renderView();toast("バックアップから戻しました");
@@ -1562,7 +1583,7 @@ $("cDel").onclick=async()=>{
 
 /* ===== 再生と動画 ===== */
 const RP={raf:0,rec:null,chunks:[],blob:null,ext:"mp4",view:null,list:[],total:0,t0:0,dur:0};
-function openReplay(){
+function openReplay(only){
   if(!walks.length){toast("まだ記録がありません");return}
   $("replay").hidden=false;
   requestAnimationFrame(()=>{
@@ -1571,6 +1592,7 @@ function openReplay(){
     const V=curView(),mw=vm.clientWidth||w,mh=vm.clientHeight||h,sc=256*Math.pow(2,V.z),x0=V.cx-mw/2/sc,x1=V.cx+mw/2/sc,y0=V.cy-mh/2/sc,y1=V.cy+mh/2/sc;
     let list=walks.filter(k=>!(k._bb[2]<x0||k._bb[0]>x1||k._bb[3]<y0||k._bb[1]>y1)),view={cx:V.cx,cy:V.cy,z:V.z};
     if(!list.length){const l=walks[walks.length-1];view=fitView(l._bb,w,h,50);view.z=Math.min(view.z,15.5);const s2=256*Math.pow(2,view.z),a0=view.cx-w/2/s2,a1=view.cx+w/2/s2,b0=view.cy-h/2/s2,b1=view.cy+h/2/s2;list=walks.filter(k=>!(k._bb[2]<a0||k._bb[0]>a1||k._bb[3]<b0||k._bb[1]>b1))}
+    if(Array.isArray(only)&&only.length){const bb=bbOf(only);list=only.slice().sort((a,b)=>a.start-b.start);view=fitView(bb,w,h,46)}
     RP.view=view;RP.list=list;RP.total=list.reduce((a,k)=>a+k._n,0);RP.dur=clamp(5+list.length*.9,7,32)*1000;
     playReplay();
   });
@@ -2097,6 +2119,367 @@ async function ovConnect(code){
   S.ov=o;saveS();renderSet();toast("Overland と連携しました");ovSync(true);
 }
 
+/* ===== 旅：出かける前に「旅をはじめる」と宣言しておくと、終えるまでの記録・写真・場所がひとまとまりになる ===== */
+let tabis=[],albums=[],colTab="badge",colYear=new Date().getFullYear(),tabiFilter=null;
+function cleanTabi(o){
+  if(!o||typeof o!=="object"||!Number.isFinite(+o.start))return null;
+  const name=typeof o.name==="string"&&o.name.trim()?o.name.trim().slice(0,40):"旅";
+  return{id:typeof o.id==="string"&&o.id?o.id:uid(),name,start:+o.start,end:Number.isFinite(+o.end)&&+o.end>+o.start?+o.end:0,_all:0,_nd:0,_walk:0,_by:[0,0,0],_d:new Map()};
+}
+const storeTabi=t=>({id:t.id,name:t.name,start:t.start,end:t.end});
+const tabiNow=()=>tabis.find(t=>!t.end)||null;
+const tabiEnd=t=>t.end||Date.now();
+const tabiDayNo=t=>{const a=new Date(t.start);a.setHours(0,0,0,0);return Math.floor((Date.now()-a.getTime())/864e5)+1};
+// ある時刻がどの旅に入るか（集計のときに何度も呼ぶので、直前の答えを覚えておく）
+let _t0=0,_t1=0,_tv=null;
+function tabiOf(ms){
+  if(ms>=_t0&&ms<_t1)return _tv;
+  let hit=null,lo=-Infinity,hi=Infinity;
+  for(const t of tabis){const e=t.end||Infinity;if(ms>=t.start&&ms<e){hit=t;lo=t.start;hi=e;break}if(e<=ms&&e>lo)lo=e;if(t.start>ms&&t.start<hi)hi=t.start}
+  _t0=lo;_t1=hi;_tv=hit;return hit;
+}
+function tabiReset(){_t0=_t1=0;_tv=null;for(const t of tabis){t._all=0;t._nd=0;t._walk=0;t._by=[0,0,0];t._d=new Map()}}
+const tabiWalks=t=>walks.filter(w=>w.end>=t.start&&w.start<=tabiEnd(t));
+const tabiPins=t=>pins.filter(p=>p.t>=t.start&&p.t<=tabiEnd(t)).sort((a,b)=>a.t-b.t);
+// その旅で通った市区町村（通った順）
+function tabiAreas(t){
+  const out=[],seen=new Set();if(!AREAS)return out;let hint=-1;const e=tabiEnd(t);
+  for(const w of tabiWalks(t)){const p=w.pts;for(let i=0;i<p.length;i+=3){const ms=p[i][2]*1000;if(ms&&(ms<t.start||ms>e))continue;hint=findArea(p[i][0],p[i][1],hint);if(hint>=0&&!seen.has(hint)){seen.add(hint);out.push(hint)}}}
+  return out;
+}
+async function tabiStart(name){
+  if(tabiNow()){toast("いまの旅を終えてから、新しい旅を始めてください");return}
+  const t=cleanTabi({name:name||"旅",start:Date.now(),end:0});tabis.push(t);await dbPut("tabis",storeTabi(t));recomputeAll();renderView();toast("「"+t.name+"」を始めました。よい旅を");
+}
+async function tabiStop(){const t=tabiNow();if(!t)return;t.end=Date.now();await dbPut("tabis",storeTabi(t));if(S.topTrip){S.topTrip=false;saveS()}recomputeAll();renderView();openTabi(t.id)}
+function tabiNewSheet(past){
+  const today=dayKey(new Date());
+  openSheet('<div class="shead"><b>'+(past?"過去の旅を作る":"旅をはじめる")+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<h2>旅の名前</h2><input class="field" id="tbName" maxlength="40" placeholder="例：京都旅行">'+
+    (past?'<h2>はじまりの日</h2><input class="field" type="date" id="tbFrom" max="'+today+'" value="'+today+'"><h2>おわりの日</h2><input class="field" type="date" id="tbTo" max="'+today+'" value="'+today+'"><div class="note">その期間にある記録・写真・とどまった場所が、この旅にまとまります。</div>'
+      :'<div class="note">始めてから「旅を終える」を押すまでの記録・写真・とどまった場所が、ひとつの旅としてまとまります。終えるのを忘れても、あとで直せます。</div>')+
+    '<div class="btnrow"><button class="btn main wide" id="tbGo">'+(past?"この期間で作る":"旅をはじめる")+"</button></div>");
+  sheet.onclick=async e=>{
+    if(!e.target.closest("#tbGo"))return;const name=$("tbName").value.trim()||"旅";
+    if(!past){closeSheet();tabiStart(name);return}
+    const a=new Date($("tbFrom").value+"T00:00:00"),b=new Date($("tbTo").value+"T23:59:59");
+    if(isNaN(a)||isNaN(b)||b<a){toast("日付を確かめてください");return}
+    const t=cleanTabi({name,start:a.getTime(),end:Math.min(b.getTime(),Date.now())});tabis.push(t);await dbPut("tabis",storeTabi(t));recomputeAll();closeSheet();renderView();openTabi(t.id);
+  };
+}
+const fmtSpan=t=>{const a=new Date(t.start),b=new Date(tabiEnd(t)),f=d=>d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate();return f(a)===f(b)?f(a):f(a)+"〜"+(a.getFullYear()===b.getFullYear()?(b.getMonth()+1)+"/"+b.getDate():f(b))};
+const toLocal=ms=>{const d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)};
+// 「集める」タブ：バッジ・旅・アルバムを切り替える
+function renderCollect(){
+  document.querySelectorAll("#colSeg button").forEach(b=>b.classList.toggle("on",b.dataset.col===colTab));
+  if(colTab==="tabi")renderTabi();else if(colTab==="album")renderAlbums();else renderBadges();
+}
+function renderTabi(){
+  const el=$("colBody"),now=tabiNow(),list=tabis.slice().sort((a,b)=>b.start-a.start);
+  // 年ごとのまとめ
+  const years=new Set([new Date().getFullYear()]);for(const d of DAYS.values())years.add(new Date(d.t).getFullYear());for(const t of tabis)years.add(new Date(t.start).getFullYear());
+  const ys=[...years].sort((a,b)=>b-a);if(!ys.includes(colYear))colYear=ys[0];
+  const y0=new Date(colYear,0,1).getTime(),y1=new Date(colYear+1,0,1).getTime();
+  let all=0,nd=0,days=0;for(const d of DAYS.values())if(d.t>=y0&&d.t<y1&&d.all>0){all+=d.all;nd+=d.nd;days++}
+  let firsts=0;for(const b of badges.values())if(b.t>=y0&&b.t<y1)firsts++;
+  const nt=tabis.filter(t=>t.start>=y0&&t.start<y1).length,np=pins.filter(p=>p.t>=y0&&p.t<y1).length;
+  let h="<h2>"+colYear+"年の振り返り</h2>"+(ys.length>1?'<div class="chips" style="padding-top:0">'+ys.map(y=>'<button data-year="'+y+'" class="'+(y===colYear?"on":"")+'">'+y+"年</button>").join("")+"</div>":"")+
+    '<div class="grid3"><div class="card"><div class="k">旅</div><div class="v">'+nt+'<small>回</small></div></div><div class="card"><div class="k">出かけた日</div><div class="v">'+days+'<small>日</small></div></div><div class="card"><div class="k">初めての市区町村</div><div class="v">'+firsts+"</div></div>"+
+    '<div class="card"><div class="k">通った道</div><div class="v">'+fmtDist(all)+'</div></div><div class="card"><div class="k">開拓</div><div class="v">'+fmtDist(nd)+'</div></div><div class="card"><div class="k">写真</div><div class="v">'+np+"<small>枚</small></div></div></div>";
+  h+="<h2>旅</h2>";
+  if(now)h+='<div class="card"><div class="k">旅の途中・'+tabiDayNo(now)+'日目</div><div class="v" style="white-space:normal">'+esc(now.name)+'</div><div class="k">通った道 '+fmtDistT(now._all)+"　開拓 "+fmtDistT(now._nd)+'</div><div class="btnrow"><button class="btn wide" data-tb="'+esc(now.id)+'">ようすを見る</button><button class="btn dark wide" id="tbStop">旅を終える</button></div></div>';
+  else h+='<div class="btnrow" style="margin-top:0"><button class="btn main wide" id="tbStart">旅をはじめる</button><button class="btn wide" id="tbPast">過去の旅を作る</button></div>';
+  const done=list.filter(t=>t.end);
+  if(done.length)h+='<div class="list" style="margin-top:12px">'+done.map(t=>'<button class="row" data-tb="'+esc(t.id)+'"><div class="grow"><div class="t">'+esc(t.name)+'</div><div class="s">'+fmtSpan(t)+"　"+t._d.size+'日</div></div><div style="text-align:right"><div class="t">'+fmtDistT(t._all)+'</div><div class="s">開拓 '+fmtDistT(t._nd)+"</div></div></button>").join("")+"</div>";
+  else if(!now)h+='<div class="note">出かける前に「旅をはじめる」を押しておくと、帰ってから旅ごとに振り返れます。すでにある記録を、日付を選んで旅としてまとめることもできます。</div>';
+  if(now)h+='<div class="btnrow"><button class="btn wide" id="tbPast">過去の旅を作る</button></div>';
+  el.innerHTML=h;
+  el.onclick=e=>{
+    const y=e.target.closest("[data-year]");if(y){colYear=+y.dataset.year;renderTabi();return}
+    const t=e.target.closest("[data-tb]");if(t){openTabi(t.dataset.tb);return}
+    if(e.target.closest("#tbStart"))tabiNewSheet(false);else if(e.target.closest("#tbPast"))tabiNewSheet(true);
+    else if(e.target.closest("#tbStop")){if(confirm("旅を終えますか？"))tabiStop()}
+  };
+}
+// 旅ごとの振り返り
+function openTabi(id){
+  const t=tabis.find(x=>x.id===id);if(!t)return;
+  const ws=tabiWalks(t),ps=tabiPins(t),e=tabiEnd(t),areas=tabiAreas(t),col=lineColor(0);
+  const firsts=areas.filter(i=>{const b=badges.get(AREAS[i].code);return b&&b.t>=t.start&&b.t<=e});
+  const prefs=[...new Set(areas.map(i=>AREAS[i].pi))];
+  const stays=STAYS.filter(s=>s.t0>=t.start&&s.t0<=e);
+  const days=[...t._d.values()].sort((a,b)=>a.t-b.t);
+  let h='<div class="shead"><b>'+(t.end?"旅の振り返り":"旅の途中・"+tabiDayNo(t)+"日目")+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<input class="field" id="tvName" maxlength="40" value="'+esc(t.name)+'"><div class="note">'+fmtDate(t.start,true)+" 〜 "+(t.end?fmtDate(t.end,true):"いま")+"</div>"+
+    '<div class="grid3" style="margin-top:12px"><div class="card"><div class="k">通った道</div><div class="v">'+fmtDist(t._all)+'</div></div><div class="card"><div class="k">開拓</div><div class="v">'+fmtDist(t._nd)+'</div></div><div class="card"><div class="k">歩数（推定）</div><div class="v">'+stepsOf(t._walk).toLocaleString()+"</div></div></div>"+
+    '<div class="note">'+[0,1,2].filter(m=>t._by[m]>1).map(m=>'<span class="dots"><i style="background:'+lineColor(m)+'"></i></span> '+MODE_NAME[m]+" "+fmtDistT(t._by[m])).join("　")+"</div>"+
+    '<div class="btnrow"><button class="btn wide" id="tvMap">この旅の道を地図で見る</button><button class="btn wide" id="tvPlay">再生</button></div>';
+  h+="<h2>訪れた地域</h2>";
+  if(!areas.length)h+='<div class="card" style="color:var(--sub)">この期間の記録がまだありません。</div>';
+  else h+='<div class="card"><div class="k">'+prefs.map(i=>esc(PREFS[i])).join("・")+"　／　市区町村 "+areas.length+"か所"+(firsts.length?"（うち初めて "+firsts.length+"か所）":"")+'</div></div><div class="badges" style="margin-top:8px">'+areas.slice(0,18).map(i=>{const a=AREAS[i],f=firsts.includes(i);return'<button class="badge" data-b="'+i+'">'+badgeSvg(a,col)+'<div class="n">'+esc(a.name)+'</div><div class="d">'+(f?"初めて":"")+"</div></button>"}).join("")+"</div>"+(areas.length>18?'<div class="note">通った順に18か所まで出しています。</div>':"");
+  if(stays.length)h+="<h2>とどまった場所（行った順）</h2>"+'<div class="list">'+stays.slice(0,40).map(s=>{const pl=placeOf(s.lat,s.lon);return'<div class="row">'+(pl?'<span class="plT lv'+placeLv(pl._v.length)+'">'+placeSvg(pl.icon)+"</span>":'<span class="plT lv0">'+placeSvg("pin")+"</span>")+'<div class="grow"><div class="t">'+esc(pl?pl.name:"まだ登録していない場所")+'</div><div class="s">'+fmtDate(s.t0,true)+"　約"+Math.round((s.t1-s.t0)/60000)+"分</div></div></div>"}).join("")+"</div>";
+  h+="<h2>写真（"+ps.length+"枚）</h2>"+(ps.length?'<div class="pgrid">'+ps.slice(0,60).map(p=>'<button data-pin="'+esc(p.id)+'" style="background-image:url(&quot;'+p.thumb+'&quot;)" aria-label="写真"></button>').join("")+"</div>":'<div class="card" style="color:var(--sub)">この期間の写真ピンがありません。下のボタンから、旅の写真をまとめて取り込めます。</div>')+
+    '<div class="btnrow"><button class="btn wide" id="tvPhotos">写真をまとめて取り込む</button><button class="btn main wide" id="tvAlbum">アルバムを作る</button></div>';
+  if(days.length)h+="<h2>日ごと</h2>"+'<div class="list">'+days.map((d,i)=>{const dt=new Date(d.t);return'<div class="row"><div class="grow"><div class="t">'+(i+1)+"日目　"+(dt.getMonth()+1)+"/"+dt.getDate()+"（"+WD[dt.getDay()]+'）</div><div class="s">開拓 '+fmtDistT(d.nd)+"　歩数（推定） "+stepsOf(d.walk).toLocaleString()+' 歩</div></div><div class="t">'+fmtDistT(d.all)+"</div></div>"}).join("")+"</div>";
+  h+="<h2>期間を直す</h2>"+'<div class="card"><div class="k">はじまり</div><input class="field" type="datetime-local" id="tvFrom" value="'+toLocal(t.start)+'"><div class="k" style="margin-top:8px">おわり</div><input class="field" type="datetime-local" id="tvTo" value="'+(t.end?toLocal(t.end):"")+'"><div class="btnrow"><button class="btn wide" id="tvSpan">この期間に直す</button></div></div>'+
+    '<div class="btnrow">'+(t.end?"":'<button class="btn dark wide" id="tvStop">旅を終える</button>')+'<button class="btn danger" id="tvDel">この旅を消す</button></div><div class="note">旅を消しても、記録や写真は消えません。</div>';
+  openSheet(h,()=>{if(cur==="badge")renderCollect()});
+  sheet.oninput=e=>{if(e.target.id==="tvName"){const n=e.target.value.trim().slice(0,40);if(n){t.name=n;dbPut("tabis",storeTabi(t));updateTop()}}};
+  sheet.onclick=async e=>{
+    const b=e.target.closest("[data-b]");if(b){openArea(+b.dataset.b);return}
+    const pn=e.target.closest("[data-pin]");if(pn){const p=pins.find(x=>x.id===pn.dataset.pin);if(p){closeSheet();openCard(p)}return}
+    const q=x=>e.target.closest(x);
+    if(q("#tvMap")){tabiFilter=t;setTracks();closeSheet();showView("map");unfollow();const bb=bbOf(ws);if(bb)fitMap(bb);$("tfChip").hidden=false;$("tfChip").textContent="「"+t.name+"」の道だけ表示中　✕"}
+    else if(q("#tvPlay")){if(!ws.length){toast("この期間の記録がありません");return}closeSheet();openReplay(ws)}
+    else if(q("#tvPhotos")){photoTabi=t;$("fPhotos").click()}
+    else if(q("#tvAlbum")){albumPick(t)}
+    else if(q("#tvStop")){if(confirm("旅を終えますか？")){closeSheet();tabiStop()}}
+    else if(q("#tvSpan")){
+      const a=new Date($("tvFrom").value).getTime(),z=$("tvTo").value?new Date($("tvTo").value).getTime():0;
+      if(!Number.isFinite(a)||(z&&z<=a)){toast("日時を確かめてください");return}
+      if(!z&&tabis.some(x=>x!==t&&!x.end)){toast("ほかに途中の旅があります");return}
+      t.start=a;t.end=z;await dbPut("tabis",storeTabi(t));recomputeAll();openTabi(id);
+    }
+    else if(q("#tvDel")){
+      tabis=tabis.filter(x=>x!==t);await dbDel("tabis",t.id);if(tabiFilter===t)clearTabiFilter();recomputeAll();closeSheet();
+      toast("旅を1つ消しました","元に戻す",()=>{if(!tabis.some(x=>x.id===t.id)){tabis.push(t);dbPut("tabis",storeTabi(t));recomputeAll();renderView()}});
+    }
+  };
+}
+function bbOf(ws){if(!ws.length)return null;let a=2,b=2,c=-1,d=-1;for(const w of ws){const k=w._bb;if(k[0]<a)a=k[0];if(k[1]<b)b=k[1];if(k[2]>c)c=k[2];if(k[3]>d)d=k[3]}return[a,b,c,d]}
+function clearTabiFilter(){tabiFilter=null;$("tfChip").hidden=true;setTracks()}
+
+/* ===== 写真をまとめて取り込む：撮った場所に写真ピンとして置く ===== */
+let photoTabi=null;
+// JPEG の中の撮影情報（位置と日時）を読む
+function readExif(buf){
+  try{
+    const v=new DataView(buf);if(v.byteLength<12||v.getUint16(0)!==0xFFD8)return{};
+    let off=2;
+    while(off+10<v.byteLength){
+      const mk=v.getUint16(off),len=v.getUint16(off+2);
+      if(mk===0xFFE1&&v.getUint32(off+4)===0x45786966)return readTiff(v,off+10);
+      if((mk&0xFF00)!==0xFF00||len<2)break;off+=2+len;
+    }
+  }catch(e){}
+  return{};
+}
+function readTiff(v,base){
+  const le=v.getUint16(base)===0x4949,u16=o=>v.getUint16(base+o,le),u32=o=>v.getUint32(base+o,le),out={};
+  const ifd=(o,fn)=>{if(!o||base+o+2>v.byteLength)return;const n=u16(o);for(let i=0;i<n;i++){const e=o+2+i*12;if(base+e+12>v.byteLength)return;fn(u16(e),u32(e+4),e+8)}};
+  const str=(e,cnt)=>{const o=cnt>4?u32(e):e;let s="";for(let i=0;i<cnt-1&&base+o+i<v.byteLength;i++)s+=String.fromCharCode(v.getUint8(base+o+i));return s};
+  const rat3=e=>{const o=u32(e);if(base+o+24>v.byteLength)return NaN;const r=i=>u32(o+i*8)/(u32(o+i*8+4)||1);return r(0)+r(1)/60+r(2)/3600};
+  let exifO=0,gpsO=0,dt="";
+  ifd(u32(4),(tag,cnt,e)=>{if(tag===0x8769)exifO=u32(e);else if(tag===0x8825)gpsO=u32(e);else if(tag===0x0132&&!dt)dt=str(e,cnt)});
+  ifd(exifO,(tag,cnt,e)=>{if(tag===0x9003)dt=str(e,cnt)});
+  let la=NaN,lo=NaN,laR="N",loR="E";
+  ifd(gpsO,(tag,cnt,e)=>{if(tag===1)laR=String.fromCharCode(v.getUint8(base+e));else if(tag===2)la=rat3(e);else if(tag===3)loR=String.fromCharCode(v.getUint8(base+e));else if(tag===4)lo=rat3(e)});
+  if(Number.isFinite(la)&&Number.isFinite(lo)&&(la||lo)&&la<=85&&lo<=180){out.lat=laR==="S"?-la:la;out.lon=loR==="W"?-lo:lo}
+  const m=/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(dt);
+  if(m){const t=new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime();if(Number.isFinite(t)&&t>0)out.t=t}
+  return out;
+}
+// その時刻にいた場所を、記録から探す（前後10分以内でいちばん近い点）
+function posAt(ms){
+  let best=null,bd=600;const t=ms/1000;
+  for(const w of walks){
+    if(w.start-600000>ms||w.end+600000<ms||!w.pts[0][2])continue;
+    for(const p of w.pts){const d=Math.abs(p[2]-t);if(d<bd){bd=d;best=p}}
+  }
+  return best?[best[0],best[1]]:null;
+}
+async function fileToCanvas(f,max){
+  const url=URL.createObjectURL(f),img=new Image();
+  try{await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url})}finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
+  const s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(img.naturalWidth*s));c.height=Math.max(1,Math.round(img.naturalHeight*s));c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c;
+}
+async function importPhotos(files){
+  let ok=0,noPos=0,dup=0,bad=0;const total=files.length;
+  for(let i=0;i<total;i++){
+    const f=files[i];toast("写真を取り込んでいます… "+(i+1)+" / "+total);
+    try{
+      const ex=readExif(await f.slice(0,262144).arrayBuffer());
+      let pos=ex.lat!=null?[ex.lat,ex.lon]:null;const t=ex.t||0;
+      if(!pos&&t)pos=posAt(t);
+      if(!pos){noPos++;continue}
+      const when=t||f.lastModified||Date.now();
+      if(pins.some(p=>Math.abs(p.t-when)<2000&&hav(p.lat,p.lon,pos[0],pos[1])<30)){dup++;continue}
+      const full=await fileToCanvas(f,1280),th=document.createElement("canvas");th.width=th.height=120;const m=Math.min(full.width,full.height);
+      th.getContext("2d").drawImage(full,(full.width-m)/2,(full.height-m)/2,m,m,0,0,120,120);
+      const p={id:uid(),lat:+pos[0].toFixed(6),lon:+pos[1].toFixed(6),t:when,text:"",filter:"none",img:full.toDataURL("image/jpeg",.82),thumb:th.toDataURL("image/jpeg",.8)};
+      await dbPut("pins",p);pins.push(pinLite(p));ok++;
+    }catch(e){bad++}
+  }
+  requestDraw();renderView();
+  toast((ok?ok+"枚を地図に置きました":"地図に置けた写真はありませんでした")+(noPos?"。場所がわからなかった写真 "+noPos+"枚":"")+(dup?"。取り込みずみ "+dup+"枚":"")+(bad?"。読めなかった写真 "+bad+"枚":""));
+  if(photoTabi&&!sheetWrap.hidden){const id=photoTabi.id;photoTabi=null;openTabi(id)}else photoTabi=null;
+}
+
+/* ===== 形のアルバム：都道府県や市区町村の形に、写真を敷き詰めた1枚の絵 ===== */
+const ALBUM_MAX=30,albumImgs=new Map();
+function cleanAlbum(o){
+  if(!o||typeof o!=="object"||(o.kind!=="pref"&&o.kind!=="city"))return null;
+  return{id:typeof o.id==="string"&&o.id?o.id:uid(),title:typeof o.title==="string"?o.title.slice(0,30):"",kind:o.kind,key:o.kind==="pref"?+o.key:String(o.key),
+    pins:Array.isArray(o.pins)?o.pins.filter(x=>typeof x==="string").slice(0,ALBUM_MAX):[],extra:Array.isArray(o.extra)?o.extra.filter(x=>typeof x==="string"&&x.startsWith("data:image/")).slice(0,ALBUM_MAX):[],
+    seed:Number.isFinite(+o.seed)?+o.seed:1,sub:typeof o.sub==="string"?o.sub.slice(0,40):"",t:Number.isFinite(+o.t)?+o.t:Date.now(),thumb:typeof o.thumb==="string"&&o.thumb.startsWith("data:image/")?o.thumb:""};
+}
+const storeAlbum=a=>({id:a.id,title:a.title,kind:a.kind,key:a.key,pins:a.pins,extra:a.extra,seed:a.seed,sub:a.sub,t:a.t,thumb:a.thumb});
+// 形（輪郭の集まり）と、その範囲
+function shapeOf(al){
+  if(!AREAS)return null;
+  const list=al.kind==="pref"?AREAS.filter(a=>a.pi===al.key):AREAS.filter(a=>a.code===al.key);if(!list.length)return null;
+  let a=999,b=999,c=-999,d=-999;const polys=[];
+  for(const x of list){for(const p of x.polys)polys.push(p);if(x.bb[0]<a)a=x.bb[0];if(x.bb[1]<b)b=x.bb[1];if(x.bb[2]>c)c=x.bb[2];if(x.bb[3]>d)d=x.bb[3]}
+  // 遠く離れた島（東京都の伊豆・小笠原、沖縄県の先島など）まで入れると本体が豆粒になる。
+  // 近いもの同士をかたまりにまとめ、いちばん広いかたまりを本体にして、本体から遠すぎるかたまりは外す
+  let use=polys;
+  if(polys.length>1){
+    const k=Math.cos((b+d)/2*RAD);
+    const info=polys.map(pl=>{const r=pl[0];let x0=999,y0=999,x1=-999,y1=-999,ar=0;
+      for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){ar+=r[j]*r[i+1]-r[i]*r[j+1];if(r[i]<x0)x0=r[i];if(r[i]>x1)x1=r[i];if(r[i+1]<y0)y0=r[i+1];if(r[i+1]>y1)y1=r[i+1]}
+      return{pl,ar:Math.abs(ar)/2,bb:[x0,y0,x1,y1]}});
+    const par=info.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
+    const near=(A,B,m)=>!(A[2]+m<B[0]||B[2]+m<A[0]||A[3]+m<B[1]||B[3]+m<A[1]);
+    for(let i=0;i<info.length;i++)for(let j=i+1;j<info.length;j++)if(near(info[i].bb,info[j].bb,.06))par[find(i)]=find(j);
+    const cl=new Map();
+    info.forEach((q,i)=>{const r=find(i);let g=cl.get(r);if(!g){g={ar:0,bb:[999,999,-999,-999],list:[]};cl.set(r,g)}g.ar+=q.ar;g.list.push(q.pl);if(q.bb[0]<g.bb[0])g.bb[0]=q.bb[0];if(q.bb[1]<g.bb[1])g.bb[1]=q.bb[1];if(q.bb[2]>g.bb[2])g.bb[2]=q.bb[2];if(q.bb[3]>g.bb[3])g.bb[3]=q.bb[3]});
+    if(cl.size>1){
+      let main=null;for(const g of cl.values())if(!main||g.ar>main.ar)main=g;
+      const M=main.bb,diag=Math.hypot((M[2]-M[0])*k,M[3]-M[1]),gap=B=>Math.hypot(Math.max(0,B[0]-M[2],M[0]-B[2])*k,Math.max(0,B[1]-M[3],M[1]-B[3]));
+      use=[];a=999;b=999;c=-999;d=-999;
+      for(const g of cl.values())if(g===main||gap(g.bb)<=diag*.6){for(const pl of g.list)use.push(pl);if(g.bb[0]<a)a=g.bb[0];if(g.bb[1]<b)b=g.bb[1];if(g.bb[2]>c)c=g.bb[2];if(g.bb[3]>d)d=g.bb[3]}
+    }
+  }
+  return{polys:use,bb:[a,b,c,d],name:al.kind==="pref"?PREFS[al.key]:list[0].name};
+}
+const pinArea=p=>{if(p._a===undefined)p._a=findArea(p.lat,p.lon,-1);return p._a};
+function loadImg(src){return new Promise(res=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src})}
+async function albumImages(al){
+  const out=[];
+  for(const id of al.pins){let im=albumImgs.get(id);if(!im){const r=await dbGet("pins",id).catch(()=>null);if(r&&r.img){im=await loadImg(r.img);if(im){albumImgs.set(id,im);if(albumImgs.size>80)albumImgs.delete(albumImgs.keys().next().value)}}}if(im)out.push(im)}
+  for(const src of al.extra){const im=await loadImg(src);if(im)out.push(im)}
+  return out;
+}
+function rnd(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+async function drawAlbum(cvs,al,W){
+  const H=Math.round(W*1.25),g=cvs.getContext("2d");cvs.width=W;cvs.height=H;
+  const dark=isDark(),bg=dark?"#15161a":"#f6f4ef",ink=dark?"#f1f2f5":"#1b1c20",sub=dark?"#9a9eaa":"#77736a";
+  g.fillStyle=bg;g.fillRect(0,0,W,H);
+  const sh=shapeOf(al);if(!sh)return;
+  const bb=sh.bb,k=Math.cos((bb[1]+bb[3])/2*RAD),w0=Math.max((bb[2]-bb[0])*k,1e-9),h0=Math.max(bb[3]-bb[1],1e-9),boxW=W*.86,boxH=H*.7,s=Math.min(boxW/w0,boxH/h0),bw=w0*s,bh=h0*s,ox=(W-bw)/2,oy=H*.06+(boxH-bh)/2;
+  const path=new Path2D();
+  for(const poly of sh.polys)for(const r of poly){if(r.length<6)continue;for(let i=0;i<r.length;i+=2){const x=(r[i]-bb[0])*k*s+ox,y=(bb[3]-r[i+1])*s+oy;if(i)path.lineTo(x,y);else path.moveTo(x,y)}path.closePath()}
+  g.save();g.shadowColor="rgba(0,0,0,"+(dark?.5:.2)+")";g.shadowBlur=W*.025;g.shadowOffsetY=W*.01;g.fillStyle=dark?"#2a2c33":"#ffffff";g.fill(path,"nonzero");g.restore();
+  const imgs=await albumImages(al);
+  if(imgs.length){
+    g.save();g.clip(path,"nonzero");g.fillStyle=dark?"#2a2c33":"#ffffff";g.fillRect(ox,oy,bw,bh);
+    // 形の中に入るマスの数が、写真の枚数に近くなるようにマスの大きさを決める
+    const want=Math.max(imgs.length,6);let cols=1,cells=[];
+    for(cols=2;cols<=14;cols++){
+      const cs=bw/cols,rows=Math.ceil(bh/cs);cells=[];
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const x=ox+c*cs,y=oy+r*cs;let hit=false;for(const [fx,fy] of [[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]])if(g.isPointInPath(path,x+cs*fx,y+cs*fy,"nonzero")){hit=true;break}if(hit)cells.push([x,y,cs])}
+      if(cells.length>=want)break;
+    }
+    const R=rnd(al.seed),order=imgs.map((_,i)=>i);for(let i=order.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+    const gap=Math.max(1.5,W*.003);
+    cells.forEach((c,i)=>{const im=imgs[order[i%order.length]],m=Math.min(im.naturalWidth,im.naturalHeight);g.drawImage(im,(im.naturalWidth-m)/2,(im.naturalHeight-m)/2,m,m,c[0]+gap/2,c[1]+gap/2,c[2]-gap,c[2]-gap)});
+    g.restore();
+  }else{g.save();g.fillStyle=dark?"#3a3d47":"#e4e1d8";g.fill(path,"nonzero");g.restore()}
+  g.textAlign="center";g.fillStyle=ink;g.font="800 "+Math.round(W*.062)+"px -apple-system,'Hiragino Sans','Yu Gothic UI',sans-serif";g.textBaseline="middle";
+  g.fillText(al.title||sh.name,W/2,H*.845,W*.9);
+  g.fillStyle=sub;g.font="600 "+Math.round(W*.032)+"px -apple-system,'Hiragino Sans','Yu Gothic UI',sans-serif";g.fillText(al.sub||sh.name,W/2,H*.905,W*.9);
+  g.font="800 "+Math.round(W*.024)+"px -apple-system,'Hiragino Sans',sans-serif";g.textAlign="right";g.fillText("しろちず",W*.96,H*.965);g.textAlign="left";
+}
+function renderAlbums(){
+  const el=$("colBody");
+  let h='<div class="btnrow" style="margin-top:0"><button class="btn main wide" id="alNew">アルバムを作る</button><button class="btn wide" id="alPhotos">写真をまとめて取り込む</button></div>';
+  if(!albums.length)h+='<div class="card" style="color:var(--sub);margin-top:12px">都道府県や市区町村の形に、そこで撮った写真を敷き詰めた1枚の絵を作れます。先に「写真をまとめて取り込む」で、写真を地図に置いておくと自動で集まります。</div>';
+  else h+='<div class="agrid">'+albums.slice().sort((a,b)=>b.t-a.t).map(a=>{const sh=shapeOf(a);return'<button data-al="'+esc(a.id)+'">'+(a.thumb?'<img src="'+a.thumb+'" alt="">':"")+'<div class="n">'+esc(a.title||(sh?sh.name:"アルバム"))+"</div></button>"}).join("")+"</div>";
+  h+='<div class="note">写真をまとめて取り込むと、写真に入っている位置情報か、撮った時刻にいた場所（記録から探します）に写真ピンとして置きます。iPhone の写真を選ぶ画面で「オプション」→「位置情報」をオンにしておくと、位置情報が渡されます。</div>';
+  el.innerHTML=h;
+  el.onclick=e=>{
+    const a=e.target.closest("[data-al]");if(a){openAlbum(a.dataset.al);return}
+    if(e.target.closest("#alNew"))albumPick(null);else if(e.target.closest("#alPhotos")){photoTabi=null;$("fPhotos").click()}
+  };
+}
+// 形を選ぶ。旅から作るときは、その旅の写真を使う
+let albumKind="pref";
+function albumPick(tabi){
+  if(!AREAS){toast("市区町村のデータを読み込んでいます。少し待ってください");return}
+  const src=tabi?tabiPins(tabi):pins,cnt=new Map(),pcnt=new Map();
+  for(const p of src){const i=pinArea(p);if(i<0)continue;cnt.set(i,(cnt.get(i)||0)+1);pcnt.set(AREAS[i].pi,(pcnt.get(AREAS[i].pi)||0)+1)}
+  const visited=tabi?tabiAreas(tabi):[...badges.values()].map(b=>b.idx);
+  for(const i of visited){if(!cnt.has(i))cnt.set(i,0);if(!pcnt.has(AREAS[i].pi))pcnt.set(AREAS[i].pi,0)}
+  const draw=()=>{
+    const rows=albumKind==="pref"?[...pcnt.entries()].sort((a,b)=>b[1]-a[1]).map(([pi,n])=>[PREFS[pi],n,"p|"+pi]):[...cnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,80).map(([i,n])=>[AREAS[i].name,n,"c|"+AREAS[i].code]);
+    openSheet('<div class="shead"><b>'+(tabi?"「"+esc(tabi.name)+"」のアルバム":"アルバムを作る")+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+      '<div class="note" style="margin:0 0 10px">どの形に写真を敷き詰めますか？'+(tabi?"この旅の写真（"+src.length+"枚）を使います。":"その地域に置いてある写真ピンを使います。")+"</div>"+
+      '<div class="seg"><button data-ak="pref" class="'+(albumKind==="pref"?"on":"")+'">都道府県</button><button data-ak="city" class="'+(albumKind==="city"?"on":"")+'">市区町村</button></div>'+
+      (rows.length?'<div class="list" style="margin-top:10px">'+rows.map(r=>'<button class="row" data-ap="'+esc(r[2])+'"><div class="grow"><div class="t">'+esc(r[0])+'</div></div><div class="r">写真 '+r[1]+"枚</div></button>").join("")+"</div>":'<div class="card" style="color:var(--sub);margin-top:10px">訪れた地域がまだありません。</div>'));
+    sheet.onclick=async e=>{
+      const k=e.target.closest("[data-ak]");if(k){albumKind=k.dataset.ak;draw();return}
+      const r=e.target.closest("[data-ap]");if(!r)return;
+      const [kd,key]=r.dataset.ap.split("|"),kind=kd==="p"?"pref":"city";
+      const mine=(tabi?src:src.filter(p=>{const i=pinArea(p);return i>=0&&(kind==="pref"?AREAS[i].pi===+key:AREAS[i].code===key)})).slice(-ALBUM_MAX).map(p=>p.id);
+      const al=cleanAlbum({kind,key,pins:mine,extra:[],seed:Math.floor(Math.random()*1e9),title:tabi?tabi.name:"",sub:tabi?fmtSpan(tabi):"",t:Date.now()});
+      albums.push(al);await saveAlbum(al);openAlbum(al.id);
+    };
+  };
+  draw();
+}
+async function saveAlbum(al){
+  try{const c=document.createElement("canvas");await drawAlbum(c,al,360);al.thumb=c.toDataURL("image/jpeg",.8)}catch(e){}
+  await dbPut("albums",storeAlbum(al));
+}
+let albumTok=0;
+function openAlbum(id){
+  const al=albums.find(x=>x.id===id);if(!al)return;const sh=shapeOf(al);
+  openSheet('<div class="shead"><b>アルバム</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
+    '<canvas id="alCv" style="width:100%;aspect-ratio:4/5;border-radius:18px;display:block;background:var(--soft)"></canvas>'+
+    '<div class="btnrow"><button class="btn wide" id="alShuf">並べ替える</button><button class="btn wide" id="alAdd">写真を足す</button></div>'+
+    '<h2>タイトル</h2><input class="field" id="alTitle" maxlength="30" placeholder="'+esc(sh?sh.name:"")+'" value="'+esc(al.title)+'">'+
+    '<h2>ひとこと（日付など）</h2><input class="field" id="alSub" maxlength="40" placeholder="'+esc(sh?sh.name:"")+'" value="'+esc(al.sub)+'">'+
+    '<div class="note">使っている写真：'+(al.pins.length+al.extra.length)+"枚（"+ALBUM_MAX+'枚まで）。写真が少ないときは、同じ写真をくり返して形を埋めます。</div>'+
+    '<div class="btnrow"><button class="btn main wide" id="alSave">画像を保存</button><button class="btn danger" id="alDel">消す</button></div>',()=>{albumTok++;if(cur==="badge")renderCollect()});
+  const redraw=async()=>{const tok=++albumTok,c=$("alCv");if(!c)return;const tmp=document.createElement("canvas");await drawAlbum(tmp,al,900);if(tok!==albumTok||!$("alCv"))return;c.width=tmp.width;c.height=tmp.height;c.getContext("2d").drawImage(tmp,0,0)};
+  redraw();
+  let st=0;
+  sheet.oninput=e=>{
+    if(e.target.id==="alTitle")al.title=e.target.value.slice(0,30);else if(e.target.id==="alSub")al.sub=e.target.value.slice(0,40);else return;
+    clearTimeout(st);st=setTimeout(()=>{redraw();saveAlbum(al)},500);
+  };
+  sheet.onclick=async e=>{
+    const q=x=>e.target.closest(x);
+    if(q("#alShuf")){al.seed=Math.floor(Math.random()*1e9);await redraw();saveAlbum(al)}
+    else if(q("#alAdd")){albumAddTo=al;$("fAlbum").click()}
+    else if(q("#alSave")){
+      const c=document.createElement("canvas");await drawAlbum(c,al,1440);
+      c.toBlob(async blob=>{
+        if(!blob){toast("画像を作れませんでした");return}const name="shirochizu-album.jpg";
+        try{const f=new File([blob],name,{type:"image/jpeg"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(err){if(err&&err.name==="AbortError")return}
+        const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
+      },"image/jpeg",.92);
+    }
+    else if(q("#alDel")){
+      albums=albums.filter(x=>x!==al);await dbDel("albums",al.id);closeSheet();
+      toast("アルバムを1つ消しました","元に戻す",()=>{if(!albums.some(x=>x.id===al.id)){albums.push(al);dbPut("albums",storeAlbum(al));renderView()}});
+    }
+  };
+}
+let albumAddTo=null;
+async function albumAddFiles(files){
+  const al=albumAddTo;albumAddTo=null;if(!al)return;let n=0;
+  for(const f of files){if(al.pins.length+al.extra.length>=ALBUM_MAX)break;try{const c=await fileToCanvas(f,720);al.extra.push(c.toDataURL("image/jpeg",.8));n++}catch(e){}}
+  await saveAlbum(al);toast(n?n+"枚を足しました":"足せる写真がありませんでした（"+ALBUM_MAX+"枚まで）");if(!sheetWrap.hidden)openAlbum(al.id);
+}
+
+$("colSeg").addEventListener("click",e=>{const b=e.target.closest("[data-col]");if(b){colTab=b.dataset.col;renderCollect()}});
+$("tfChip").onclick=clearTabiFilter;
+$("fPhotos").onchange=e=>{const fs=[...e.target.files];e.target.value="";if(fs.length)importPhotos(fs)};
+$("fAlbum").onchange=e=>{const fs=[...e.target.files];e.target.value="";if(fs.length)albumAddFiles(fs)};
+document.querySelector(".top .pill").addEventListener("click",()=>{if(cur==="map"&&tabiNow()){S.topTrip=!S.topTrip;saveS();updateTop()}});
+
 /* ===== お知らせ ===== */
 let toastT=0;
 function toast(msg,act,fn){
@@ -2118,6 +2501,8 @@ async function loadAll(){
     prep(w);walks.push(w);
   }
   pins=[];for(const raw of ps){const p=cleanPin(raw);if(p)pins.push(pinLite(p))}
+  tabis=[];try{for(const raw of (await dbAll("tabis"))||[]){const t=cleanTabi(raw);if(t&&!tabis.some(x=>x.id===t.id))tabis.push(t)}}catch(e){}
+  albums=[];try{for(const raw of (await dbAll("albums"))||[]){const a=cleanAlbum(raw);if(a&&!albums.some(x=>x.id===a.id))albums.push(a)}}catch(e){}
   places=[];try{const seenP=new Set();for(const raw of (await dbAll("places"))||[]){const p=cleanPlace(raw);if(p&&!seenP.has(p.id)){seenP.add(p.id);places.push(p)}}}catch(e){}
   recomputeAll();
   return recovered;
@@ -2135,7 +2520,7 @@ async function loadAll(){
   if(!db)toast("この端末では保存の仕組みが使えません。閉じると記録が消えます");
   else if(recovered)toast("前回、記録の途中で閉じた分を残しました");
   // 全国の市区町村は、画面が出てから読み込む
-  setTimeout(()=>{decodeAreas();computeBadges();if(cur==="badge")renderBadges();restyle()},60);
+  setTimeout(()=>{decodeAreas();computeBadges();if(cur==="badge")renderCollect();restyle()},60);
 })();
 </script>
 
