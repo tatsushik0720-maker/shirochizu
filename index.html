@@ -433,13 +433,14 @@ const LS="shirochizu.v1";
 const PALETTE=[["朱","#d63209"],["群青","#1d4ed8"],["緑","#0a8f5b"],["紫","#7c3aed"],["桃","#e11d74"],["橙","#c96a00"],["水","#0e7490"],["墨","#111113"]];
 const MODE_NAME=["徒歩","自転車","乗り物"];
 const THEMES=["auto","light","dark"];
-function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,mesh:false,tilt:false,skip:[],ov:null,lastBackup:0,firstUse:Date.now(),view:null}}
+function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,mesh:false,tilt:false,skip:[],ov:null,trip:10,tripApplied:null,lastBackup:0,firstUse:Date.now(),view:null}}
 function cleanSettings(o){
   const d=defaults(); if(!o||typeof o!=="object")return d;
   if(THEMES.includes(o.theme))d.theme=o.theme;
   if(Array.isArray(o.colors))for(let i=0;i<3;i++)if(/^#[0-9a-f]{6}$/i.test(o.colors[i]))d.colors[i]=o.colors[i];
   if(Array.isArray(o.count)){d.count[1]=!!o.count[1];d.count[2]=!!o.count[2]}
   d.border=!!o.border;d.mesh=!!o.mesh;d.tilt=!!o.tilt;
+  if([0,5,10,30].includes(o.trip))d.trip=o.trip;if([0,5,10,30].includes(o.tripApplied))d.tripApplied=o.tripApplied;
   if(o.ov&&typeof o.ov==="object"&&typeof o.ov.url==="string"&&/^https:\/\//.test(o.ov.url)&&typeof o.ov.token==="string"&&o.ov.token.length>=16)
     d.ov={url:o.ov.url.slice(0,200),token:o.ov.token.slice(0,200),last:Number.isFinite(o.ov.last)?o.ov.last:0,at:Number.isFinite(o.ov.at)?o.ov.at:0};
   if(Array.isArray(o.skip))d.skip=o.skip.filter(k=>Array.isArray(k)&&Number.isFinite(k[0])&&Number.isFinite(k[1])).slice(-300).map(k=>[k[0],k[1]]);
@@ -529,7 +530,8 @@ function cleanWalk(w){
   const start=Number.isFinite(+w.start)?+w.start:(pts[0][2]?pts[0][2]*1000:Date.now());
   return{id:typeof w.id==="string"&&w.id?w.id:uid(),start,end:Number.isFinite(+w.end)&&+w.end>0?+w.end:(pts[pts.length-1][2]?pts[pts.length-1][2]*1000:start),
     pts,ov:w.ov===0||w.ov===1||w.ov===2?w.ov:null,name:typeof w.name==="string"?w.name.slice(0,60):"",src:w.src==="file"||w.src==="auto"?w.src:"gps",
-    segs:Array.isArray(w.segs)?w.segs.filter(x=>Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[1])&&(x[2]===0||x[2]===1||x[2]===2)).slice(-300).map(x=>[x[0],x[1],x[2]]):[]};
+    segs:Array.isArray(w.segs)?w.segs.filter(x=>Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[1])&&(x[2]===0||x[2]===1||x[2]===2)).slice(-300).map(x=>[x[0],x[1],x[2]]):[],
+    nosplit:Number.isFinite(+w.nosplit)?+w.nosplit:0};
 }
 function cleanPin(p){
   if(!p||typeof p!=="object")return null;const la=+p.lat,lo=+p.lon;
@@ -538,7 +540,7 @@ function cleanPin(p){
   return{id:typeof p.id==="string"&&p.id?p.id:uid(),lat:la,lon:lo,t:Number.isFinite(+p.t)?+p.t:Date.now(),text:typeof p.text==="string"?p.text.slice(0,200):"",
     filter:typeof p.filter==="string"?p.filter:"none",img:p.img,thumb:typeof p.thumb==="string"&&p.thumb.startsWith("data:image/")?p.thumb:p.img};
 }
-const storeWalk=w=>({id:w.id,start:w.start,end:w.end,pts:w.pts,ov:w.ov,name:w.name,src:w.src,segs:w.segs||[],active:w.active?true:undefined});
+const storeWalk=w=>({id:w.id,start:w.start,end:w.end,pts:w.pts,ov:w.ov,name:w.name,src:w.src,segs:w.segs||[],nosplit:w.nosplit||0,active:w.active?true:undefined});
 function prep(w){
   const n=w.pts.length,mx=new Float64Array(n),my=new Float64Array(n),bk=new Uint8Array(n);let a=2,b=2,c=-1,d=-1;
   for(let i=0;i<n;i++){const p=w.pts[i],x=MX(p[1]),y=MY(p[0]);mx[i]=x;my[i]=y;bk[i]=p[3];if(x<a)a=x;if(y<b)b=y;if(x>c)c=x;if(y>d)d=y}
@@ -1255,6 +1257,12 @@ function openWalk(id){
       '<div class="note">自動の判定が外れている区間は、右のボタンで直せます。直すと、距離・開拓・バッジも数え直します。</div>'+
       (w.segs&&w.segs.length?'<div class="btnrow"><button class="btn wide" id="wSegClear">手で直した分を消して、自動に戻す</button></div>':"");
   }
+  const prevW=prevWalkOf(w),stops=stopsOf(w);
+  if(prevW||stops.length){
+    segHtml+="<h2>記録をつなげる・分ける</h2>";
+    if(prevW)segHtml+='<div class="card"><div>1つ前の記録（'+fmtDate(prevW.start,true)+'〜）と、ひとつながりにします。</div><div class="btnrow"><button class="btn wide" id="wMerge">前の記録とつなげる</button></div></div>';
+    if(stops.length)segHtml+='<div class="list" style="margin-top:10px">'+stops.map(x=>'<div class="row"><div class="grow"><div class="t" style="font-size:14px">'+hm(x.t)+' から約'+Math.round(x.dt/60)+'分とどまった所</div></div><button class="btn" data-split="'+x.i+'" style="min-height:44px;padding:0 14px;font-size:13px">ここで分ける</button></div>').join("")+"</div>";
+  }
   const by=w._by||[0,0,0];
   const seg=[["自動",null],["徒歩",0],["自転車",1],["乗り物",2]].map(([n,v])=>'<button data-ov="'+(v==null?"a":v)+'" class="'+(w.ov===v?"on":"")+'">'+n+"</button>").join("");
   openSheet('<div class="shead"><b>'+fmtDate(w.start,true)+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
@@ -1275,6 +1283,9 @@ function openWalk(id){
       w.segs=(w.segs||[]).filter(x=>!(x[0]>=r.t0&&x[1]<=r.t1));w.segs.push([r.t0,r.t1,v]);if(w.segs.length>300)w.segs.shift();
       dbPut("walks",storeWalk(w));recomputeAll();const top=sheet.scrollTop;openWalk(id);sheet.scrollTop=top;return;
     }
+    if(e.target.closest("#wMerge")){mergeWithPrev(w).then(a=>{if(a){toast("前の記録とつなげました");openWalk(a.id)}});return}
+    const sp=e.target.closest("[data-split]");
+    if(sp){splitAt(w,+sp.dataset.split).then(ok=>{if(ok){toast("記録を2つに分けました");openWalk(id)}else toast("ここでは分けられません")});return}
     if(e.target.closest("#wSegClear")){w.segs=[];dbPut("walks",storeWalk(w));recomputeAll();openWalk(id);return}
     const o=e.target.closest("[data-ov]");
     if(o){w.ov=o.dataset.ov==="a"?null:+o.dataset.ov;dbPut("walks",storeWalk(w));recomputeAll();openWalk(id);return}
@@ -1347,6 +1358,7 @@ function renderSet(){
   h+='<div class="note">移動手段は速さから自動で分けます（時速10kmまで徒歩、25kmまで自転車、それより速いと乗り物）。</div>';
   h+="<h2>数え方</h2>"+'<div class="list"><button class="row" data-cnt="1"><div class="grow">自転車の区間を数える</div><span class="tog'+(S.count[1]?" on":"")+'"></span></button><button class="row" data-cnt="2"><div class="grow">乗り物の区間を数える</div><span class="tog'+(S.count[2]?" on":"")+'"></span></button></div><div class="note">数えない区間は線としては描きますが、距離・開拓・バッジには入れません。切り替えると、これまでの記録もすべて数え直します。</div>';
   h+="<h2>地図</h2>"+'<div class="list"><button class="row" data-border><div class="grow">市区町村の境界をうすく出す</div><span class="tog'+(S.border?" on":"")+'"></span></button><button class="row" data-mesh><div class="grow">踏んだマス（250m四方）を塗る</div><span class="tog'+(S.mesh?" on":"")+'"></span></button></div>';
+  h+="<h2>自動記録の区切り</h2>"+'<div class="card"><div>Overland から取り込む記録を、同じ場所にどのくらいとどまったら区切るか。</div><div class="seg" style="margin-top:10px">'+[[0,"区切らない"],[5,"5分"],[10,"10分"],[30,"30分"]].map(([v,n])=>'<button data-trip="'+v+'" class="'+(S.trip===v?"on":"")+'">'+n+'</button>').join("")+'</div></div><div class="note">変えると、いまある自動記録も分け直します。付けた名前と、手でつなげた・分けた分はやり直されます。「区切らない」でも、4時間あいたら分けます。</div>';
   h+="<h2>Overland 連携</h2>";
   if(S.ov)h+='<div class="card"><div>連携中です。記録アプリ Overland が取った位置を、しろちずを開いたときに自動で取り込みます。</div><div class="note" style="margin-left:0">最後に確かめた時刻：'+(S.ov.at?fmtDate(S.ov.at,true):"まだ")+'</div><div class="btnrow"><button class="btn main wide" id="ovNow">いま取り込む</button><button class="btn danger" id="ovOff">連携をやめる</button></div></div>';
   else h+='<div class="card"><div>画面を閉じたまま記録したいときに使います。別のアプリ Overland が取った位置を、岸本さん専用の受け取り口を通して取り込みます。</div><input class="field" id="ovCode" placeholder="接続コードを貼り付ける" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:10px"><div class="btnrow"><button class="btn main wide" id="ovGo">連携する</button></div></div>';
@@ -1363,6 +1375,11 @@ function renderSet(){
     if(e.target.closest("[data-mesh]")){S.mesh=!S.mesh;saveS();restyle();renderSet();return}
     if(e.target.closest("[data-border]")){S.border=!S.border;saveS();restyle();renderSet();return}
     const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.trip!=null){
+      const v=+b.dataset.trip;if(v===S.trip)return;
+      if(walks.some(w=>w.src==="auto")&&!confirm("いまある自動記録を、新しい決まりで分け直します。付けた名前と、手でつなげた・分けた分はやり直されます。よろしいですか？"))return;
+      S.trip=v;saveS();resplitAuto().then(()=>{renderSet();toast("自動記録を分け直しました")});return;
+    }
     if(b.id==="ovGo"){ovConnect($("ovCode").value);return}
     if(b.id==="ovNow"){ovSync(true);return}
     if(b.id==="ovOff"){if(confirm("連携をやめますか？ 取り込みずみの記録は残ります。Overland 側の記録は、Overland のアプリで止めてください。")){S.ov=null;saveS();renderSet()}return}
@@ -1780,7 +1797,14 @@ function computeStays(){
       if(tEnd-p[i][2]>=STAY_SEC){STAYS.push({lat:sx/c,lon:sy/c,t0:p[i][2]*1000,t1:tEnd*1000,w:w.id});i=j}else i++;
     }
   }
+  // 記録の区切りでとどまっていた分（前の記録の終わりと、次の記録の始まりが同じ場所）
+  {const ws=walks.filter(w=>w.pts[0][2]).sort((a,b)=>a.start-b.start);
+    for(let k=1;k<ws.length;k++){
+      const a=ws[k-1].pts[ws[k-1].pts.length-1],b=ws[k].pts[0],dt=b[2]-a[2];
+      if(dt>=STAY_SEC&&dt<86400&&hav(a[0],a[1],b[0],b[1])<=STAY_R*1.5)STAYS.push({lat:(a[0]+b[0])/2,lon:(a[1]+b[1])/2,t0:a[2]*1000,t1:b[2]*1000,w:ws[k].id});
+    }}
   STAYS.sort((a,b)=>a.t0-b.t0);
+  {const m=[];for(const x of STAYS){const l=m[m.length-1];if(l&&x.t0-l.t1<600000&&hav(l.lat,l.lon,x.lat,x.lon)<=STAY_R*1.5){l.t1=Math.max(l.t1,x.t1)}else m.push(x)}STAYS=m}
   computePlaces();
 }
 function placeOf(lat,lon){let best=null,bd=1e9;for(const pl of places){const d=hav(lat,lon,pl.lat,pl.lon);if(d<=PLACE_R&&d<bd){bd=d;best=pl}}return best}
@@ -1881,6 +1905,74 @@ function syncPlaceM(){
   for(const [id,m] of placeMarkers)if(!ids.has(id)){m.remove();placeMarkers.delete(id)}
 }
 
+/* ===== 自動記録を「1回の移動」ごとに区切る =====
+   同じ場所（半径50m）に決めた時間より長くとどまったら、そこで記録を分ける。とどまっている間のふらつきの点は捨てる */
+const tripGap=()=>S.trip>0?S.trip*60:4*3600;   // 「区切らない」のときも、4時間あいたら分ける
+// 点の並びを、とどまった所で分ける。noBefore より前の時刻のとどまりでは分けない（手でつなげた分を守るため）
+function splitPts(pts,gap,noBefore){
+  const out=[];let cur=[];const n=pts.length;
+  const push=p=>{const q=p.slice(),l=cur[cur.length-1];q[3]=l&&q[2]-l[2]>90&&hav(l[0],l[1],q[0],q[1])>200?1:0;cur.push(q)};
+  let i=0;
+  while(i<n){
+    let j=i+1;while(j<n&&hav(pts[i][0],pts[i][1],pts[j][0],pts[j][1])<=STAY_R)j++;
+    const dur=(j<n?pts[j][2]:pts[j-1][2])-pts[i][2];
+    if(dur>=gap&&pts[i][2]>=(noBefore||0)){
+      push(pts[i]);out.push(cur);cur=[];
+      if(j-1>i)push(pts[j-1]);   // 動き出す直前の点から、次の記録を始める
+      i=j;
+    }else{push(pts[i]);i++}
+  }
+  if(cur.length)out.push(cur);
+  return out;
+}
+const newAuto=(pts,segs)=>({id:uid(),start:pts[0][2]*1000,end:pts[pts.length-1][2]*1000,pts,ov:null,name:"",src:"auto",segs:(segs||[]).filter(x=>x[1]>=pts[0][2]&&x[0]<=pts[pts.length-1][2]).map(x=>x.slice()),nosplit:0});
+// 1本の自動記録を、決まりに沿って分ける。分かれた分は walks に足し、added に入れて返す
+function splitWalk(w){
+  if(w.src!=="auto"||w.pts.length<2||!w.pts[0][2])return[];
+  const parts=splitPts(w.pts,tripGap(),w.nosplit);if(parts.length<2)return[];
+  const segs=w.segs||[],added=[];
+  w.pts=parts[0];w.end=w.pts[w.pts.length-1][2]*1000;
+  for(let k=1;k<parts.length;k++){const x=newAuto(parts[k],segs);walks.push(x);added.push(x)}
+  return added;
+}
+// いまある自動記録を全部つなぎ直して、いまの決まりで分け直す
+async function resplitAuto(){
+  const autos=walks.filter(w=>w.src==="auto"&&w.pts.length&&w.pts[0][2]).sort((a,b)=>a.start-b.start);
+  if(autos.length){
+    const all=[],segs=[];let lastT=0;
+    for(const w of autos){for(const x of w.segs||[])segs.push(x);for(const p of w.pts)if(p[2]>lastT){all.push(p);lastT=p[2]}}
+    const parts=splitPts(all,tripGap(),0).filter(x=>x.length>=2),fresh=parts.map(x=>newAuto(x,segs));
+    for(const w of autos)await dbDel("walks",w.id);
+    walks=walks.filter(w=>!autos.includes(w));
+    for(const w of fresh){prep(w);walks.push(w);await dbPut("walks",storeWalk(w))}
+    recomputeAll();
+  }
+  S.tripApplied=S.trip;saveS();
+}
+// 手でつなげる：1つ前の記録（同じ種類）の後ろに、この記録をつなぐ
+function prevWalkOf(w){let best=null;for(const x of walks)if(x!==w&&x.src===w.src&&x.start<w.start&&(!best||x.start>best.start))best=x;return best}
+async function mergeWithPrev(w){
+  const a=prevWalkOf(w);if(!a)return null;
+  const l=a.pts[a.pts.length-1],f=w.pts[0].slice();f[3]=f[2]-l[2]>90&&hav(l[0],l[1],f[0],f[1])>200?1:0;
+  a.pts=a.pts.concat([f],w.pts.slice(1));a.end=Math.max(a.end,w.end);a.segs=(a.segs||[]).concat(w.segs||[]).slice(-300);
+  a.nosplit=a.pts[a.pts.length-1][2];   // ここまでは、自動で分け直さない
+  walks=walks.filter(x=>x!==w);await dbDel("walks",w.id);prep(a);await dbPut("walks",storeWalk(a));recomputeAll();return a;
+}
+// 手で分ける：i 番目の点までを前の記録、その次からを新しい記録にする
+async function splitAt(w,i){
+  if(i<1||i>w.pts.length-3)return false;
+  const tail=w.pts.slice(i+1).map(p=>p.slice());tail[0][3]=0;
+  const b={id:uid(),start:tail[0][2]?tail[0][2]*1000:w.start+1,end:w.end,pts:tail,ov:w.ov,name:"",src:w.src,segs:(w.segs||[]).map(x=>x.slice()),nosplit:w.nosplit||0};
+  w.pts=w.pts.slice(0,i+1);w.end=w.pts[i][2]?w.pts[i][2]*1000:w.end;
+  prep(w);prep(b);walks.push(b);await dbPut("walks",storeWalk(w));await dbPut("walks",storeWalk(b));recomputeAll();return true;
+}
+// 記録の中で、2分以上とどまった所（分けられる所）
+function stopsOf(w){
+  const p=w.pts,out=[];if(!p[0][2])return out;
+  for(let i=1;i<p.length-2;i++){const dt=p[i+1][2]-p[i][2];if(dt>=120)out.push({i,t:p[i][2],dt})}
+  return out.sort((a,b)=>b.dt-a.dt).slice(0,12).sort((a,b)=>a.t-b.t);
+}
+
 /* ===== Overland 連携（画面を閉じたままの記録を、受け取り口から取り込む） ===== */
 let ovBusy=false,ovAt=0;
 // 接続コード（受け取り口のアドレスと合言葉を1つにまとめた文字列）を読む
@@ -1903,7 +1995,7 @@ function ovAppend(rows,touched){
     if(busy.some(b=>ts>=b[0]&&ts<=b[1]))continue;
     const t=Math.round(ts/1000);let last=w?w.pts[w.pts.length-1]:null,brk=0;
     if(last&&t<=last[2])continue;
-    if(last&&t-last[2]>4*3600){w=null;last=null}        // 4時間あいたら、別のさんぽにする
+    if(last&&t-last[2]>=tripGap()){w=null;last=null}     // 決めた時間あいたら、別の記録にする
     if(last){
       const d=hav(last[0],last[1],lat,lon),dt=t-last[2];
       if(d/dt>70)continue;                               // 飛びすぎた点は捨てる
@@ -1927,7 +2019,8 @@ async function ovSync(manual){
       const j=await res.json(),rows=j&&Array.isArray(j.pts)?j.pts:[];if(!rows.length)break;
       const lastTs=+rows[rows.length-1][0];if(!Number.isFinite(lastTs)||lastTs<=(S.ov.last||0))break;
       ovAppend(rows,touched);total+=rows.length;
-      for(const w of touched)if(w.pts.length>=2){prep(w);await dbPut("walks",storeWalk(w))}
+      for(const w of [...touched])for(const x of splitWalk(w))touched.add(x);   // とどまった所で分ける
+      for(const w of touched){if(w.pts.length>=2){prep(w);await dbPut("walks",storeWalk(w))}else await dbDel("walks",w.id)}
       S.ov.last=lastTs;S.ov.at=Date.now();saveS();
       // 取り込み終えた分は、受け取り口から消す（消せなくても、次は続きから取るので二重にはならない）
       fetchT(S.ov.url+"/pts?upto="+lastTs,{method:"DELETE",headers:ovHead()},20000).catch(()=>{});
@@ -1985,6 +2078,7 @@ async function loadAll(){
   applyTheme();$("bTilt").classList.toggle("on",S.tilt);
   db=await openDB();
   const recovered=await loadAll();
+  if(S.tripApplied!==S.trip){try{await resplitAuto()}catch(e){}}
   initMap();
   setTimeout(ovAuto,1500);
   setTimeout(poiClean,8000);
