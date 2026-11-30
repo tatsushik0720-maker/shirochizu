@@ -190,7 +190,12 @@ textarea.field{resize:none;height:84px;display:block}
 .glass,.fab,#recPanel,.tabbar{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border:1px solid var(--glassLine);box-shadow:var(--shadow)}
 /* 上の帯と下のタブは高さ0にして、中身だけを地図の上に浮かせる（bottom:0 の固定は使わない） */
 .top{height:0;padding:0!important;border:0;background:none;position:relative;z-index:6;display:block}
-.top .pill{position:absolute;left:12px;right:12px;top:var(--pillTop);min-height:48px;border-radius:24px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top .pill{position:absolute;left:12px;right:12px;top:var(--pillTop);border-radius:24px;padding:0 18px}
+.ph{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tdy{display:flex;border-top:1px solid var(--line);padding:7px 0 10px}
+.tdy>div{flex:1;min-width:0}
+.tdy .v{font-size:20px;letter-spacing:-.01em}
+.tdy .v small{font-size:11px;color:var(--sub)}
 .top h1{font-size:17px;letter-spacing:.06em}
 #topInfo{font-weight:700;padding:0}
 main{margin-top:calc(-1*var(--safeT));margin-bottom:calc(-1*var(--safeB));background:linear-gradient(180deg,var(--bg),var(--bg2))}
@@ -204,10 +209,10 @@ main{margin-top:calc(-1*var(--safeT));margin-bottom:calc(-1*var(--safeB));backgr
 .tabbar button.on{background:color-mix(in srgb,var(--acc) 13%,transparent)}
 .tabbar button.on svg{transform:translateY(-1px) scale(1.1)}
 /* 地図の上のボタン */
-.fabs{top:calc(var(--safeT) + var(--pillTop) + 60px);gap:9px}
+.fabs{top:calc(var(--safeT) + var(--pillTop) + 118px);gap:9px}
 .fab{width:46px;height:46px;border-radius:16px;transition:transform .12s,background .15s}
 .fab.on{background:var(--ink);border-color:transparent}
-.maplibregl-ctrl-top-left{top:calc(var(--safeT) + var(--pillTop) + 56px);left:6px}
+.maplibregl-ctrl-top-left{top:calc(var(--safeT) + var(--pillTop) + 114px);left:6px}
 /* 出典の表示が右のボタンに重ならないように、幅を抑える */
 .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib{max-width:calc(100vw - 150px)}
 #recBar{bottom:calc(var(--tabB) + 74px)}
@@ -284,7 +289,14 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
 <body>
 
 
-<div class="top"><div class="pill glass"><h1 id="ttl">しろちず</h1><div id="topInfo"></div></div></div>
+<div class="top"><div class="pill glass">
+  <div class="ph"><h1 id="ttl">しろちず</h1><div id="topInfo"></div></div>
+  <div class="tdy" id="today">
+    <div><div class="k">通った道</div><div class="v" id="tdAll">0<small>m</small></div></div>
+    <div><div class="k">開拓</div><div class="v" id="tdNew">0<small>m</small></div></div>
+    <div><div class="k">歩数（推定）</div><div class="v" id="tdStep">0<small>歩</small></div></div>
+  </div>
+</div></div>
 
 <main id="main" class="mapmode">
   <section id="v-map" class="view">
@@ -433,13 +445,14 @@ const LS="shirochizu.v1";
 const PALETTE=[["朱","#d63209"],["群青","#1d4ed8"],["緑","#0a8f5b"],["紫","#7c3aed"],["桃","#e11d74"],["橙","#c96a00"],["水","#0e7490"],["墨","#111113"]];
 const MODE_NAME=["徒歩","自転車","乗り物"];
 const THEMES=["auto","light","dark"];
-function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,mesh:false,tilt:false,skip:[],ov:null,trip:10,tripApplied:null,lastBackup:0,firstUse:Date.now(),view:null}}
+function defaults(){return{theme:"auto",colors:["#d63209","#1d4ed8","#0a8f5b"],count:[true,true,false],border:false,mesh:false,tilt:false,skip:[],ov:null,trip:10,tripApplied:null,stride:70,lastBackup:0,firstUse:Date.now(),view:null}}
 function cleanSettings(o){
   const d=defaults(); if(!o||typeof o!=="object")return d;
   if(THEMES.includes(o.theme))d.theme=o.theme;
   if(Array.isArray(o.colors))for(let i=0;i<3;i++)if(/^#[0-9a-f]{6}$/i.test(o.colors[i]))d.colors[i]=o.colors[i];
   if(Array.isArray(o.count)){d.count[1]=!!o.count[1];d.count[2]=!!o.count[2]}
   d.border=!!o.border;d.mesh=!!o.mesh;d.tilt=!!o.tilt;
+  if([55,60,65,70,75,80,85].includes(o.stride))d.stride=o.stride;
   if([0,5,10,30].includes(o.trip))d.trip=o.trip;if([0,5,10,30].includes(o.tripApplied))d.tripApplied=o.tripApplied;
   if(o.ov&&typeof o.ov==="object"&&typeof o.ov.url==="string"&&/^https:\/\//.test(o.ov.url)&&typeof o.ov.token==="string"&&o.ov.token.length>=16)
     d.ov={url:o.ov.url.slice(0,200),token:o.ov.token.slice(0,200),last:Number.isFinite(o.ov.last)?o.ov.last:0,at:Number.isFinite(o.ov.at)?o.ov.at:0};
@@ -509,7 +522,17 @@ function cellOf(lat,lon){const cy=Math.floor((lat+90)*ROW);const cx=Math.floor((
 const MESH_M=250;
 function meshOf(lat,lon){const my=Math.floor((lat+90)*111320/MESH_M),mx=Math.floor((lon+180)*111320/MESH_M*Math.cos(((my+.5)*MESH_M/111320-90)*RAD));return my*1048576+mx}
 function meshBox(k){const my=Math.floor(k/1048576),mx=k-my*1048576,la0=my*MESH_M/111320-90,la1=(my+1)*MESH_M/111320-90,c=111320/MESH_M*Math.cos(((my+.5)*MESH_M/111320-90)*RAD),lo0=mx/c-180,lo1=(mx+1)/c-180;return[[lo0,la0],[lo1,la0],[lo1,la1],[lo0,la1],[lo0,la0]]}
-let MESH=new Map(),AMESH=new Map(),PREF_M2=[];   // 踏んだマス／市区町村ごとの踏んだマスの数／都道府県の広さ
+let MESH=new Map(),AMESH=new Map(),PREF_M2=[];
+// 日ごとの数字：all は動いた距離（乗り物も含む）、nd は開拓、walk は徒歩の距離
+let DAYS=new Map(),_d0=0,_d1=0,_dv=null;
+const dayKey=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function dayOf(ms){
+  if(ms>=_d0&&ms<_d1)return _dv;
+  const d=new Date(ms);d.setHours(0,0,0,0);_d0=d.getTime();_d1=_d0+86400000;
+  const k=dayKey(d);_dv=DAYS.get(k);if(!_dv){_dv={k,t:_d0,all:0,nd:0,walk:0};DAYS.set(k,_dv)}return _dv;
+}
+// 推定の歩数：徒歩の距離 ÷ 歩幅
+const stepsOf=m=>Math.round(m/(S.stride/100));   // 踏んだマス／市区町村ごとの踏んだマスの数／都道府県の広さ
 const fmtDist=m=>m<1000?Math.round(m)+"<small>m</small>":(m<10000?(m/1000).toFixed(2):(m/1000).toFixed(1))+"<small>km</small>";
 const fmtDistT=m=>m<1000?Math.round(m)+" m":(m<10000?(m/1000).toFixed(2):(m/1000).toFixed(1))+" km";
 function fmtDur(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0"):m+":"+String(s).padStart(2,"0")}
@@ -587,7 +610,7 @@ const counted=m=>m===0||!!S.count[m];
 const lvOf=c=>c>=8?4:c>=5?3:c>=3?2:c>=2?1:0;
 function recomputeAll(){
   walks.sort((a,b)=>a.start-b.start);
-  cells=new Map();MESH=new Map();TOTAL={dist:0,nd:0,n:walks.length};
+  cells=new Map();MESH=new Map();DAYS=new Map();_d0=_d1=0;TOTAL={dist:0,nd:0,n:walks.length};
   for(const w of walks){
     if(!w._mx)prep(w);
     const p=w.pts,n=p.length,md=w.ov!=null?new Uint8Array(n).fill(w.ov):classify(w);w._modes=md;
@@ -596,12 +619,13 @@ function recomputeAll(){
     for(let i=1;i<n;i++){
       const a=p[i-1],b=p[i];if(b[3]){lastC=-1;continue}
       const d=hav(a[0],a[1],b[0],b[1]),m=md[i];byMode[m]+=d;
+      const dy=dayOf(b[2]?b[2]*1000:w.start);dy.all+=d;if(m===0)dy.walk+=d;
       if(!counted(m)){lastC=-1;continue}
       dist+=d;const k=Math.max(1,Math.ceil(d/4)),sd=d/k;
       for(let j=1;j<=k;j++){
         const f=j/k,la=a[0]+(b[0]-a[0])*f,lo=a[1]+(b[1]-a[1])*f,c=cellOf(la,lo);
         if(c!==lastC){lastNew=!cells.has(c)&&!wc.has(c);wc.add(c);lastC=c;const mk=meshOf(la,lo);if(!MESH.has(mk))MESH.set(mk,[la,lo])}
-        if(lastNew)nd+=sd;
+        if(lastNew){nd+=sd;dy.nd+=sd}
       }
     }
     for(const c of wc)cells.set(c,(cells.get(c)||0)+1);
@@ -613,7 +637,7 @@ function recomputeAll(){
   }
   computeBadges();
   computeStays();
-  $("topInfo").innerHTML=TOTAL.n?"開拓 "+fmtDistT(TOTAL.nd):"";
+  updateTop();
   setTracks();
 }
 
@@ -1068,7 +1092,7 @@ function recPoint(c,ts){
     if(dt>90&&d>200)brk=1;                   // 画面が消えていた間などは線をつながない
     if(!brk){
       const v=Number.isFinite(c.speed)&&c.speed>=0?c.speed:d/dt;rec.spd=rec.spd==null?v:rec.spd*.75+v*.25;
-      const m=clsOf(rec.spd);rec.mode=m;
+      const m=clsOf(rec.spd);rec.mode=m;rec.all=(rec.all||0)+d;if(m===0)rec.walk=(rec.walk||0)+d;
       if(counted(m)){
         rec.dist+=d;const k=Math.max(1,Math.ceil(d/4)),sd=d/k;
         for(let j=1;j<=k;j++){const f=j/k,cc=cellOf(l[0]+(lat-l[0])*f,l[1]+(lon-l[1])*f);
@@ -1097,7 +1121,7 @@ function startRec(){
   tick=setInterval(updateRecUI,1000);updateRecUI();requestDraw();
 }
 function updateRecUI(){
-  if(!rec)return;const sec=(Date.now()-rec.walk.start)/1000;
+  if(!rec)return;updateTop();const sec=(Date.now()-rec.walk.start)/1000;
   $("rTime").textContent=fmtDur(sec);{const c=lineColor(rec.mode),m=$("rMode");m.textContent=MODE_NAME[rec.mode];m.style.background=c;m.style.color=inkOn(c)}$("rDist").innerHTML=fmtDist(rec.dist);$("rNew").innerHTML=fmtDist(rec.nd);
   $("lTime").textContent=fmtDur(sec);$("lInfo").textContent=fmtDistT(rec.dist)+"　開拓 "+fmtDistT(rec.nd);
 }
@@ -1146,7 +1170,7 @@ $("bLock").onclick=()=>{$("lock").hidden=false;updateRecUI()};
 addEventListener("pagehide",()=>{if(rec&&rec.walk.pts.length>=2)dbPut("walks",storeWalk(rec.walk))});
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){if(rec&&rec.walk.pts.length>=2)dbPut("walks",storeWalk(rec.walk));if(!rec)stopWatch()}
-  else{if(rec)lockOn();else if(follow)startWatch();requestDraw();ovAuto()}
+  else{if(rec)lockOn();else if(follow)startWatch();requestDraw();updateTop();ovAuto()}
 });
 
 /* ===== GPX・TCX の取り込み ===== */
@@ -1197,14 +1221,23 @@ $("fGpx").onchange=e=>{const fs=[...e.target.files];e.target.value="";if(fs.leng
 let cur="map";
 const TITLES={map:"しろちず",log:"記録",place:"場所",badge:"バッジ",set:"設定"};
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b)showView(b.dataset.v)});
+// 上の帯：地図の画面では今日の日付と数字、ほかの画面では開拓の合計
+function updateTop(){
+  const onMap=cur==="map";$("today").hidden=!onMap;
+  if(!onMap){$("topInfo").innerHTML=TOTAL.n?"開拓 "+fmtDistT(TOTAL.nd):"";return}
+  const now=new Date(),d=DAYS.get(dayKey(now))||{all:0,nd:0,walk:0};
+  const all=d.all+(rec?rec.all||0:0),nd=d.nd+(rec?rec.nd||0:0),walk=d.walk+(rec?rec.walk||0:0);
+  $("topInfo").textContent="きょう "+(now.getMonth()+1)+"/"+now.getDate()+"（"+WD[now.getDay()]+"）";
+  $("tdAll").innerHTML=fmtDist(all);$("tdNew").innerHTML=fmtDist(nd);$("tdStep").innerHTML=stepsOf(walk).toLocaleString()+"<small>歩</small>";
+}
 function showView(v){
   cur=v;for(const k of ["map","log","place","badge","set"])$("v-"+k).hidden=k!==v;
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
-  $("ttl").textContent=TITLES[v];$("main").classList.toggle("mapmode",v==="map");$("main").scrollTop=0;renderView();
+  $("ttl").textContent=TITLES[v];updateTop();$("main").classList.toggle("mapmode",v==="map");$("main").scrollTop=0;renderView();
 }
 function renderView(){if(cur==="map")mapShown();else if(cur==="log")renderLog();else if(cur==="place")renderPlaces();else if(cur==="badge")renderBadges();else renderSet()}
 function weekStart(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()}
-let logLimit=50;
+let logLimit=50,logTab="day",dayLimit=14;
 function modeDots(w){let s="";for(let m=0;m<3;m++)if(w._by&&w._by[m]>30)s+='<i style="background:'+lineColor(m)+'"></i>';return'<span class="dots">'+s+"</span>"}
 function renderLog(){
   const ws=weekStart(),wk=walks.filter(w=>w.start>=ws),L=levelOf(TOTAL.nd);
@@ -1215,18 +1248,31 @@ function renderLog(){
   const rate=clamp(L.rate,0,1),RC=2*Math.PI*30;
   h+='<h2>開拓レベル</h2><div class="card lvl"><svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30" class="rb"/><circle cx="36" cy="36" r="30" class="rf" stroke-dasharray="'+(RC*rate).toFixed(1)+" "+RC.toFixed(1)+'" transform="rotate(-90 36 36)"/><text x="36" y="31" text-anchor="middle" class="rk">レベル</text><text x="36" y="51" text-anchor="middle" class="rn">'+L.lv+'</text></svg><div class="grow"><div class="v" style="white-space:normal">'+esc(L.title)+'</div><div class="k">開拓 '+fmtDistT(TOTAL.nd)+"　歩いた距離 "+fmtDistT(TOTAL.dist)+'</div><div class="k">'+(L.next!=null?"次のレベルまで あと "+fmtDistT(Math.max(0,L.next*1000-TOTAL.nd)):"いちばん上のレベルです")+"</div></div></div>";
   h+='<div class="btnrow"><button class="btn wide" id="lgReplay">これまでを再生</button><button class="btn wide" id="lgImport">GPX を取り込む</button></div>';
-  h+="<h2>さんぽの記録（"+walks.length+"件）</h2>";
-  if(!walks.length)h+='<div class="card" style="color:var(--sub)">まだ記録がありません。「地図」の「記録をはじめる」を押して歩くか、GPX ファイルを取り込んでください。</div>';
+  h+='<div class="seg" style="margin-top:22px"><button data-lt="day" class="'+(logTab==="day"?"on":"")+'">日ごと</button><button data-lt="walk" class="'+(logTab==="walk"?"on":"")+'">記録ごと（'+walks.length+'件）</button></div>';
+  if(logTab==="day"){
+    const days=[...DAYS.values()].filter(d=>d.all>0).sort((a,b)=>b.t-a.t);
+    if(!days.length)h+='<div class="card" style="color:var(--sub);margin-top:10px">まだ記録がありません。</div>';
+    else{
+      h+='<div class="list" style="margin-top:10px">'+days.slice(0,dayLimit).map(d=>{const dt=new Date(d.t);
+        return'<div class="row"><div class="grow"><div class="t">'+dt.getFullYear()+"/"+(dt.getMonth()+1)+"/"+dt.getDate()+"（"+WD[dt.getDay()]+'）</div><div class="s">開拓 '+fmtDistT(d.nd)+"　歩数（推定） "+stepsOf(d.walk).toLocaleString()+' 歩</div></div><div class="t">'+fmtDistT(d.all)+"</div></div>"}).join("")+"</div>";
+      if(days.length>dayLimit)h+='<div class="btnrow"><button class="btn wide" id="lgDayMore">もっと見る</button></div>';
+      h+='<div class="note">右の距離は、その日に動いた道の合計です（乗り物も含みます）。歩数は、徒歩の距離を歩幅（'+S.stride+'cm）で割った推定です。</div>';
+    }
+  }else{
+  if(!walks.length)h+='<div class="card" style="color:var(--sub);margin-top:10px">まだ記録がありません。「地図」の「記録をはじめる」を押して歩くか、GPX ファイルを取り込んでください。</div>';
   else{
-    h+='<div class="list">';const n=walks.length;
+    h+='<div class="list" style="margin-top:10px">';const n=walks.length;
     for(let i=n-1;i>=Math.max(0,n-logLimit);i--){const w=walks[i];
       h+='<button class="row" data-w="'+esc(w.id)+'"><div class="grow"><div class="t">'+esc(w.name||fmtDate(w.start,true))+'</div><div class="s">'+(w.name?fmtDate(w.start,true)+"　":"")+(w.src==="auto"?"自動記録　":"")+fmtDur((w.end-w.start)/1000)+"　"+modeDots(w)+'</div></div><div style="text-align:right"><div class="t">'+fmtDistT(w._dist)+'</div><div class="s">開拓 '+fmtDistT(w._nd)+"</div></div></button>"}
     h+="</div>";if(n>logLimit)h+='<div class="btnrow"><button class="btn wide" id="lgMore">もっと見る</button></div>';
+  }
   }
   const el=$("v-log");el.innerHTML=h;
   el.onclick=e=>{
     const r=e.target.closest("[data-w]");if(r){openWalk(r.dataset.w);return}
     const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.lt){logTab=b.dataset.lt;renderLog();return}
+    if(b.id==="lgDayMore"){dayLimit+=30;renderLog();return}
     if(b.id==="lgReplay")openReplay();else if(b.id==="lgImport")$("fGpx").click();else if(b.id==="lgMore"){logLimit+=100;renderLog()}
   };
 }
@@ -1356,6 +1402,7 @@ function renderSet(){
   let h="<h2>見た目</h2>"+'<div class="list">'+th.map(([v,n])=>'<button class="row" data-theme-v="'+v+'"><div class="grow">'+n+'</div><span class="chk">'+(S.theme===v?"✓":"")+"</span></button>").join("")+"</div>";
   h+="<h2>線の色</h2>"+'<div class="card">'+[0,1,2].map(m=>'<div class="k" style="margin-top:'+(m?10:0)+'px">'+MODE_NAME[m]+'</div><div class="sw">'+PALETTE.map(([n,c])=>'<button data-col="'+m+"|"+c+'" class="'+(S.colors[m]===c?"on":"")+'" aria-label="'+n+'"><i style="background:'+shade(c)+'"></i></button>').join("")+"</div>").join("")+"</div>";
   h+='<div class="note">移動手段は速さから自動で分けます（時速10kmまで徒歩、25kmまで自転車、それより速いと乗り物）。</div>';
+  h+="<h2>歩幅（推定の歩数に使う）</h2>"+'<div class="card"><div class="seg">'+[55,60,65,70,75,80,85].map(v=>'<button data-stride="'+v+'" class="'+(S.stride===v?"on":"")+'" style="font-size:13px">'+v+'</button>').join("")+'</div></div><div class="note">単位は cm。歩数は本物の数字を読めないので、徒歩の距離を歩幅で割って出しています。目安は「身長 × 0.45」です。</div>';
   h+="<h2>数え方</h2>"+'<div class="list"><button class="row" data-cnt="1"><div class="grow">自転車の区間を数える</div><span class="tog'+(S.count[1]?" on":"")+'"></span></button><button class="row" data-cnt="2"><div class="grow">乗り物の区間を数える</div><span class="tog'+(S.count[2]?" on":"")+'"></span></button></div><div class="note">数えない区間は線としては描きますが、距離・開拓・バッジには入れません。切り替えると、これまでの記録もすべて数え直します。</div>';
   h+="<h2>地図</h2>"+'<div class="list"><button class="row" data-border><div class="grow">市区町村の境界をうすく出す</div><span class="tog'+(S.border?" on":"")+'"></span></button><button class="row" data-mesh><div class="grow">踏んだマス（250m四方）を塗る</div><span class="tog'+(S.mesh?" on":"")+'"></span></button></div>';
   h+="<h2>自動記録の区切り</h2>"+'<div class="card"><div>Overland から取り込む記録を、同じ場所にどのくらいとどまったら区切るか。</div><div class="seg" style="margin-top:10px">'+[[0,"区切らない"],[5,"5分"],[10,"10分"],[30,"30分"]].map(([v,n])=>'<button data-trip="'+v+'" class="'+(S.trip===v?"on":"")+'">'+n+'</button>').join("")+'</div></div><div class="note">変えると、いまある自動記録も分け直します。付けた名前と、手でつなげた・分けた分はやり直されます。「区切らない」でも、4時間あいたら分けます。</div>';
@@ -1371,6 +1418,7 @@ function renderSet(){
   el.onclick=e=>{
     const t=e.target.closest("[data-theme-v]");if(t){S.theme=t.dataset.themeV;saveS();applyTheme();renderSet();return}
     const c=e.target.closest("[data-col]");if(c){const [m,col]=c.dataset.col.split("|");S.colors[+m]=col;saveS();applyTheme();renderSet();return}
+    const sd=e.target.closest("[data-stride]");if(sd){S.stride=+sd.dataset.stride;saveS();renderSet();return}
     const n=e.target.closest("[data-cnt]");if(n){const m=+n.dataset.cnt;S.count[m]=!S.count[m];saveS();recomputeAll();renderSet();return}
     if(e.target.closest("[data-mesh]")){S.mesh=!S.mesh;saveS();restyle();renderSet();return}
     if(e.target.closest("[data-border]")){S.border=!S.border;saveS();restyle();renderSet();return}
