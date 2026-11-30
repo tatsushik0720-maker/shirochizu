@@ -70,6 +70,9 @@ main.mapmode{overflow:hidden}
 .far .plM{display:none}
 a.btn{text-decoration:none;color:inherit}
 a.btn.main{color:var(--accInk)}
+#aqMap{height:200px;border-radius:18px;overflow:hidden;position:relative;margin-bottom:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:13px}
+.askPin,#aqMap .cpin{width:30px;height:38px;background:var(--acc);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 38'%3E%3Cpath d='M15 37S2 24 2 14a13 13 0 0126 0c0 10-13 23-13 23zm0-18a5 5 0 100-10 5 5 0 000 10z' fill-rule='evenodd'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 38'%3E%3Cpath d='M15 37S2 24 2 14a13 13 0 0126 0c0 10-13 23-13 23zm0-18a5 5 0 100-10 5 5 0 000 10z' fill-rule='evenodd'/%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+#aqMap .cpin{position:absolute;left:50%;top:50%;margin:-38px 0 0 -15px;z-index:2;pointer-events:none}
 .meM{width:20px;height:20px;border-radius:50%;background:#2878ff;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4);position:relative}
 .meM.dir::before{content:"";position:absolute;left:50%;top:-13px;margin-left:-7px;border:7px solid transparent;border-top:0;border-bottom:11px solid #2878ff}
 .fab svg.h{display:none}
@@ -520,12 +523,13 @@ function cleanWalk(w){
   for(const p of w.pts){
     if(!Array.isArray(p))continue;const la=+p[0],lo=+p[1];
     if(!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>85||Math.abs(lo)>180)continue;
-    pts.push([la,lo,Number.isFinite(+p[2])?+p[2]:0,p[3]?1:0]);
+    {const q=[la,lo,Number.isFinite(+p[2])?+p[2]:0,p[3]?1:0];if(p[4]===0||p[4]===1||p[4]===2)q.push(p[4]);pts.push(q)}
   }
   if(pts.length<2)return null;
   const start=Number.isFinite(+w.start)?+w.start:(pts[0][2]?pts[0][2]*1000:Date.now());
   return{id:typeof w.id==="string"&&w.id?w.id:uid(),start,end:Number.isFinite(+w.end)&&+w.end>0?+w.end:(pts[pts.length-1][2]?pts[pts.length-1][2]*1000:start),
-    pts,ov:w.ov===0||w.ov===1||w.ov===2?w.ov:null,name:typeof w.name==="string"?w.name.slice(0,60):"",src:w.src==="file"||w.src==="auto"?w.src:"gps"};
+    pts,ov:w.ov===0||w.ov===1||w.ov===2?w.ov:null,name:typeof w.name==="string"?w.name.slice(0,60):"",src:w.src==="file"||w.src==="auto"?w.src:"gps",
+    segs:Array.isArray(w.segs)?w.segs.filter(x=>Array.isArray(x)&&Number.isFinite(x[0])&&Number.isFinite(x[1])&&(x[2]===0||x[2]===1||x[2]===2)).slice(-300).map(x=>[x[0],x[1],x[2]]):[]};
 }
 function cleanPin(p){
   if(!p||typeof p!=="object")return null;const la=+p.lat,lo=+p.lon;
@@ -534,7 +538,7 @@ function cleanPin(p){
   return{id:typeof p.id==="string"&&p.id?p.id:uid(),lat:la,lon:lo,t:Number.isFinite(+p.t)?+p.t:Date.now(),text:typeof p.text==="string"?p.text.slice(0,200):"",
     filter:typeof p.filter==="string"?p.filter:"none",img:p.img,thumb:typeof p.thumb==="string"&&p.thumb.startsWith("data:image/")?p.thumb:p.img};
 }
-const storeWalk=w=>({id:w.id,start:w.start,end:w.end,pts:w.pts,ov:w.ov,name:w.name,src:w.src,active:w.active?true:undefined});
+const storeWalk=w=>({id:w.id,start:w.start,end:w.end,pts:w.pts,ov:w.ov,name:w.name,src:w.src,segs:w.segs||[],active:w.active?true:undefined});
 function prep(w){
   const n=w.pts.length,mx=new Float64Array(n),my=new Float64Array(n),bk=new Uint8Array(n);let a=2,b=2,c=-1,d=-1;
   for(let i=0;i<n;i++){const p=w.pts[i],x=MX(p[1]),y=MY(p[0]);mx[i]=x;my[i]=y;bk[i]=p[3];if(x<a)a=x;if(y<b)b=y;if(x>c)c=x;if(y>d)d=y}
@@ -549,12 +553,19 @@ const clsOf=v=>v<V_WALK?0:v<V_BIKE?1:2;
 function classify(w){
   const p=w.pts,n=p.length,md=new Uint8Array(n);
   if(n<2||!p[0][2]||!p[n-1][2])return md;
+  // 記録が飛んだ所の距離も入れて速さを見る（電車やトンネルで点がまばらでも、乗り物とわかるように）
   const cum=new Float64Array(n);
-  for(let i=1;i<n;i++)cum[i]=cum[i-1]+(p[i][3]?0:hav(p[i-1][0],p[i-1][1],p[i][0],p[i][1]));
+  for(let i=1;i<n;i++)cum[i]=cum[i-1]+hav(p[i-1][0],p[i-1][1],p[i][0],p[i][1]);
   let lo=0,hi=0;
   for(let i=0;i<n;i++){
     const t=p[i][2];while(lo<i&&p[lo][2]<t-20)lo++;while(hi<n-1&&p[hi+1][2]<=t+20)hi++;if(hi<i)hi=i;
-    const dt=p[hi][2]-p[lo][2];md[i]=dt>0?clsOf((cum[hi]-cum[lo])/dt):0;
+    // 前後20秒に点がなければ、15分以内の隣の点まで広げて速さを出す
+    let a=lo,b=hi;
+    if(a===i&&i>0&&t-p[i-1][2]<=900)a=i-1;
+    if(b===i&&i<n-1&&p[i+1][2]-t<=900)b=i+1;
+    const dt=p[b][2]-p[a][2];md[i]=dt>0?clsOf((cum[b]-cum[a])/dt):0;
+    // Overland が「歩いている・自転車・車」を判定していれば、それを優先する
+    const h=p[i][4];if(h===0||h===1||h===2)md[i]=h;
   }
   // 60秒より短い区間は前の区間に合わせる（信号待ちなどで細切れにならないように）
   const runs=[];let s=0;
@@ -578,6 +589,7 @@ function recomputeAll(){
   for(const w of walks){
     if(!w._mx)prep(w);
     const p=w.pts,n=p.length,md=w.ov!=null?new Uint8Array(n).fill(w.ov):classify(w);w._modes=md;
+    if(w.ov==null&&w.segs)for(const sg of w.segs)for(let i=0;i<n;i++){const t=p[i][2];if(t>=sg[0]&&t<=sg[1])md[i]=sg[2]}   // 手で直した区間
     const wc=new Set(),byMode=[0,0,0];let dist=0,nd=0,lastC=-1,lastNew=false;
     for(let i=1;i<n;i++){
       const a=p[i-1],b=p[i];if(b[3]){lastC=-1;continue}
@@ -847,11 +859,12 @@ function labelLayers(C){
   ];
 }
 // いまの状態（明暗・答え合わせ・3D・線の色）から、地図のスタイルをまるごと作る。変わったら setStyle で差分だけ当てる
-function makeStyle(){
-  const C=isDark()?PAL.dark:PAL.light,st={version:8,glyphs:GLYPHS,sources:{},layers:[]},L=st.layers;
-  if(answer===1){st.sources.omt={type:"vector",url:"https://tiles.openfreemap.org/planet"};L.push(...baseLayers(C,S.tilt))}
+// mini が true のときは、登録を聞く画面の小さい地図用（いつも答え合わせの地図で、平らに出す）
+function makeStyle(mini){
+  const ans=mini?(navigator.onLine?1:0):answer,C=isDark()?PAL.dark:PAL.light,st={version:8,glyphs:GLYPHS,sources:{},layers:[]},L=st.layers;
+  if(ans===1){st.sources.omt={type:"vector",url:"https://tiles.openfreemap.org/planet"};L.push(...baseLayers(C,!mini&&S.tilt))}
   else L.push({id:"bg",type:"background",paint:{"background-color":MAPBG}});
-  if(answer===2){
+  if(ans===2){
     st.sources.photo={type:"raster",tiles:["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg"],tileSize:256,minzoom:2,maxzoom:18,
       attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'};
     L.push({id:"photo",type:"raster",source:"photo",paint:{"raster-opacity":isDark()?.85:1}});
@@ -865,12 +878,12 @@ function makeStyle(){
   const width=add=>["interpolate",["exponential",2],["zoom"],10,["+",["*",2.6,F],add],14,["+",["*",2.6,F],add],16,["+",["*",6.7,F],add],16.4,["+",["*",9,F],add],22,["+",["*",9,F],add]];
   const lay={"line-cap":"round","line-join":"round","line-sort-key":["-",["get","l"],["*",10,["get","m"]]]};
   const paint={"line-color":["match",["get","m"],1,lineColor(1),2,lineColor(2),lineColor(0)],"line-width":width(0),"line-opacity":["min",1,["+",.62,["*",.1,["get","l"]]]]};
-  const halo=answer===1?C.halo:answer===2?"#ffffff":null;
+  const halo=ans===1?C.halo:ans===2?"#ffffff":null;
   for(const s of ["tracks","rec"]){
     if(halo)L.push({id:s+"-case",type:"line",source:s,layout:lay,paint:{"line-color":halo,"line-width":width(3),"line-opacity":.9}});
     L.push({id:s+"-line",type:"line",source:s,layout:lay,paint});
   }
-  if(answer===1)L.push(...labelLayers(C));
+  if(ans===1)L.push(...labelLayers(C));
   return st;
 }
 // 記録を、色と太さがそろった区間ごとの線にする
@@ -938,6 +951,20 @@ function showNorth(){
   if(!map)return;const b=map.getBearing(),btn=$("bNorth");
   btn.hidden=Math.abs(b)<1;btn.firstElementChild.style.transform="rotate("+(-b).toFixed(1)+"deg)";
 }
+const poiImgOn=m=>e=>{if(e.id&&e.id.startsWith("poi-")&&!m.hasImage(e.id)){const im=poiImage(e.id.slice(4));if(im)m.addImage(e.id,im,{pixelRatio:3})}};
+// 登録を聞く画面に出す、小さい地図。使い終わったら必ず片づける
+let askMap=null;
+function askMapOpen(el,lat,lon,movable){
+  askMapClose();
+  try{
+    askMap=new maplibregl.Map({container:el,style:makeStyle(true),center:[lon,lat],zoom:16.4,minZoom:12,maxZoom:19,attributionControl:false,dragRotate:false,pitchWithRotate:false});
+    askMap.touchZoomRotate.disableRotation();
+    askMap.addControl(new maplibregl.AttributionControl({compact:true}),"bottom-left");
+    askMap.on("styleimagemissing",poiImgOn(askMap));askMap.on("error",()=>{});
+    if(!movable){const d=document.createElement("div");d.className="askPin";new maplibregl.Marker({element:d,anchor:"bottom"}).setLngLat([lon,lat]).addTo(askMap)}
+  }catch(e){askMap=null;el.textContent="地図を出せませんでした"}
+}
+function askMapClose(){if(askMap){try{askMap.remove()}catch(e){}askMap=null}}
 function initMap(){
   const v=S.view||{cx:MX(137.6),cy:MY(36.6),z:5.6};
   try{
@@ -952,7 +979,7 @@ function initMap(){
   map.on("zoom",()=>vm.classList.toggle("far",map.getZoom()<10));
   map.on("rotate",showNorth);
   map.on("click",onMapClick);
-  map.on("styleimagemissing",e=>{if(e.id&&e.id.startsWith("poi-")&&!map.hasImage(e.id)){const im=poiImage(e.id.slice(4));if(im)map.addImage(e.id,im,{pixelRatio:3})}});
+  map.on("styleimagemissing",poiImgOn(map));
   map.on("error",()=>{});   // 通信がないときのタイルの失敗などは、画面に出さない
   vm.classList.toggle("far",map.getZoom()<10);
 }
@@ -1209,8 +1236,25 @@ function closeSheet(){if(sheetWrap.hidden)return;sheetWrap.hidden=true;sheet.oni
 sheetWrap.addEventListener("click",e=>{if(e.target===sheetWrap||e.target.closest("[data-close]"))closeSheet()});
 
 /* さんぽの詳細 */
+// 同じ移動手段が続く区間に分ける
+function modeRuns(w){
+  const p=w.pts,md=w._modes,n=p.length,out=[];let st=0;
+  for(let i=1;i<=n;i++)if(i===n||md[i]!==md[st]){let d=0;for(let k=st+1;k<i;k++)d+=hav(p[k-1][0],p[k-1][1],p[k][0],p[k][1]);out.push({t0:p[st][2],t1:p[i-1][2],m:md[st],d});st=i}
+  return out;
+}
+const hm=sec=>{const d=new Date(sec*1000);return d.getHours()+":"+String(d.getMinutes()).padStart(2,"0")};
 function openWalk(id){
   const w=walks.find(x=>x.id===id);if(!w)return;
+  const hasT=!!(w.pts[0][2]&&w.pts[w.pts.length-1][2]),runs=hasT?modeRuns(w).filter(r=>r.d>=30||r.t1-r.t0>=60).slice(0,80):[];
+  let segHtml="";
+  if(w.ov!=null)segHtml='<div class="note">いまは記録全体を1つの移動手段に決めています。区間ごとに直すときは、上で「自動」を選んでください。</div>';
+  else if(runs.length){
+    segHtml="<h2>区間ごとに直す</h2>"+'<div class="list">'+runs.map((r,k)=>{const sec=Math.max(1,r.t1-r.t0);
+      return'<div class="row" style="gap:8px"><span class="dots"><i style="background:'+lineColor(r.m)+'"></i></span><div class="grow"><div class="t" style="font-size:14px">'+hm(r.t0)+"〜"+hm(r.t1)+'</div><div class="s">'+fmtDistT(r.d)+"・時速"+(r.d/sec*3.6).toFixed(r.d/sec*3.6<10?1:0)+'km</div></div><div class="seg" style="flex:none">'+
+        [["徒歩",0],["自転車",1],["乗り物",2]].map(([nm,v])=>'<button data-sg="'+k+"|"+v+'" class="'+(r.m===v?"on":"")+'" style="min-width:52px;font-size:12px;padding:0 4px">'+nm+"</button>").join("")+"</div></div>"}).join("")+"</div>"+
+      '<div class="note">自動の判定が外れている区間は、右のボタンで直せます。直すと、距離・開拓・バッジも数え直します。</div>'+
+      (w.segs&&w.segs.length?'<div class="btnrow"><button class="btn wide" id="wSegClear">手で直した分を消して、自動に戻す</button></div>':"");
+  }
   const by=w._by||[0,0,0];
   const seg=[["自動",null],["徒歩",0],["自転車",1],["乗り物",2]].map(([n,v])=>'<button data-ov="'+(v==null?"a":v)+'" class="'+(w.ov===v?"on":"")+'">'+n+"</button>").join("");
   openSheet('<div class="shead"><b>'+fmtDate(w.start,true)+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
@@ -1218,13 +1262,20 @@ function openWalk(id){
     '<div class="grid3" style="margin-top:12px"><div class="card"><div class="k">時間</div><div class="v">'+fmtDur((w.end-w.start)/1000)+'</div></div><div class="card"><div class="k">距離</div><div class="v">'+fmtDist(w._dist)+'</div></div><div class="card"><div class="k">開拓</div><div class="v">'+fmtDist(w._nd)+"</div></div></div>"+
     '<div class="note">'+[0,1,2].filter(m=>by[m]>1).map(m=>'<span class="dots"><i style="background:'+lineColor(m)+'"></i></span> '+MODE_NAME[m]+" "+fmtDistT(by[m])+(counted(m)?"":"（数えない）")).join("　")+"</div>"+
     '<h2>名前</h2><input class="field" id="wName" maxlength="60" placeholder="例：川沿いを遠回り" value="'+esc(w.name)+'">'+
-    '<h2>移動手段</h2><div class="seg" id="wOv">'+seg+'</div><div class="note">「自動」は速さから判定します。外れていたら、この記録全体をどれか1つに決められます。</div>'+
+    '<h2>移動手段</h2><div class="seg" id="wOv">'+seg+'</div><div class="note">「自動」は、速さと Overland の判定から決めます。記録全体をどれか1つに決めることもできます。</div>'+segHtml+
     '<div class="btnrow"><button class="btn wide" id="wShow">地図で見る</button><button class="btn danger" id="wDel">消す</button></div>',
     ()=>{if(cur==="log")renderLog()});
   const mini=$("mini");
   requestAnimationFrame(()=>{const d=sizeCanvas(mini);if(!d)return;const c=mini.getContext("2d"),mw=mini.clientWidth,mh=mini.clientHeight;c.setTransform(d,0,0,d,0,0);c.fillStyle=MAPBG;c.fillRect(0,0,mw,mh);drawTracks(c,mw,mh,fitView(w._bb,mw,mh,22),[w],Infinity,3.5)});
   sheet.oninput=e=>{if(e.target.id==="wName"){w.name=e.target.value.slice(0,60);dbPut("walks",storeWalk(w))}};
   sheet.onclick=e=>{
+    const sg=e.target.closest("[data-sg]");
+    if(sg){
+      const [k,v]=sg.dataset.sg.split("|").map(Number),r=runs[k];if(!r)return;
+      w.segs=(w.segs||[]).filter(x=>!(x[0]>=r.t0&&x[1]<=r.t1));w.segs.push([r.t0,r.t1,v]);if(w.segs.length>300)w.segs.shift();
+      dbPut("walks",storeWalk(w));recomputeAll();const top=sheet.scrollTop;openWalk(id);sheet.scrollTop=top;return;
+    }
+    if(e.target.closest("#wSegClear")){w.segs=[];dbPut("walks",storeWalk(w));recomputeAll();openWalk(id);return}
     const o=e.target.closest("[data-ov]");
     if(o){w.ov=o.dataset.ov==="a"?null:+o.dataset.ov;dbPut("walks",storeWalk(w));recomputeAll();openWalk(id);return}
     const b=e.target.closest("button");if(!b)return;
@@ -1769,23 +1820,28 @@ let askQ=[],askTok=0;
 function askPlaces(list){askQ=list.filter(Boolean);askNext()}
 async function askNext(){
   const c=askQ.shift(),tok=++askTok;
+  askMapClose();
   if(!c){closeSheet();renderView();return}
   const s=c.stays[c.stays.length-1];
   const info=c.manual||(fmtDate(s.t0,true)+" から約"+Math.round((s.t1-s.t0)/60000)+"分とどまりました。"+(c.stays.length>1?"ここには、これまでに"+c.stays.length+"回とどまっています。":""));
   openSheet('<div class="shead"><b>'+(c.manual?"場所を登録":"ここはどんな場所ですか？")+'</b><button class="x" data-close aria-label="閉じる">✕</button></div>'+
     '<div class="note" style="margin:0 0 10px">'+esc(info)+(askQ.length?"（あと"+askQ.length+"か所）":"")+"</div>"+
+    '<div id="aqMap">'+(c.manual?'<div class="cpin"></div>':"")+'</div>'+(c.manual?'<div class="note" style="margin:-4px 2px 10px">地図を動かして、ピンの先を登録したい場所に合わせてください。</div>':"")+
     '<div class="list" id="aqList"><div class="row"><div class="grow s">近くの場所を探しています…</div></div></div>'+
     '<h2>自分で名前を付ける</h2><input class="field" id="aqName" maxlength="40" placeholder="例：いつものベンチ">'+
     '<div class="btnrow"><button class="btn main wide" id="aqSave">この名前で登録</button></div>'+
-    '<div class="btnrow"><button class="btn wide" id="aqShow">地図で見る</button>'+(c.manual?"":'<button class="btn wide" id="aqSkip">登録しない</button><button class="btn wide" id="aqLater">あとで</button>')+"</div>",()=>{askQ=[];if(cur==="place")renderPlaces()});
+    '<div class="btnrow"><button class="btn wide" id="aqShow">地図で見る</button>'+(c.manual?"":'<button class="btn wide" id="aqSkip">登録しない</button><button class="btn wide" id="aqLater">あとで</button>')+"</div>",()=>{askQ=[];askMapClose();if(cur==="place")renderPlaces()});
   let found=[];
-  const reg=(name,kind,icon)=>{name=String(name||"").trim();if(!name){toast("名前を入れてください");return}addPlace({name,lat:c.lat,lon:c.lon,kind:kind||"",src:c.manual?"manual":"auto",icon:icon||"pin"});toast("「"+name+"」を登録しました");const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()};
+  askMapOpen($("aqMap"),c.lat,c.lon,!!c.manual);
+  // 自分で登録するときは、地図を動かして合わせた場所を使う
+  const here=()=>{if(c.manual&&askMap){const m=askMap.getCenter();return[m.lat,m.lng]}return[c.lat,c.lon]};
+  const reg=(name,kind,icon)=>{name=String(name||"").trim();if(!name){toast("名前を入れてください");return}{const q=here();addPlace({name,lat:q[0],lon:q[1],kind:kind||"",src:c.manual?"manual":"auto",icon:icon||"pin"})}toast("「"+name+"」を登録しました");const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()};
   sheet.onclick=e=>{
     const b=e.target.closest("[data-nb]");if(b){const o=found[+b.dataset.nb];if(o)reg(o.name,o.kind,o.icon);return}
     if(e.target.closest("#aqSave"))reg($("aqName").value,"");
     else if(e.target.closest("#aqSkip")){S.skip.push([+c.lat.toFixed(5),+c.lon.toFixed(5)]);if(S.skip.length>300)S.skip.shift();saveS();computePlaces();const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()}
     else if(e.target.closest("#aqLater")){const rest=askQ.slice();sheetClose=null;askQ=rest;askNext()}
-    else if(e.target.closest("#aqShow")){closeSheet();showView("map");unfollow();goTo(c.lat,c.lon,true)}
+    else if(e.target.closest("#aqShow")){const q=here();closeSheet();showView("map");unfollow();goTo(q[0],q[1],true)}
   };
   const list=await nearby(c.lat,c.lon,70);if(tok!==askTok||!$("aqList"))return;
   found=(list||[]).slice(0,6);
@@ -1841,9 +1897,9 @@ function ovAppend(rows,touched){
   const busy=walks.filter(w=>w.src!=="auto").map(w=>[w.start-60000,w.end+60000]);   // アプリで記録した時間帯は二重にしない
   let w=null;for(const x of walks)if(x.src==="auto"&&(!w||x.start>w.start))w=x;
   for(const r of rows){
-    if(!Array.isArray(r))continue;const ts=+r[0],lat=+r[1],lon=+r[2],acc=r[3],spd=r[4];
+    if(!Array.isArray(r))continue;const ts=+r[0],lat=+r[1],lon=+r[2],acc=r[3],spd=r[4],mot=r[5];
     if(!Number.isFinite(ts)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)continue;
-    if(acc!=null&&acc>35)continue;
+    if(acc!=null&&acc>(spd>5||mot===2?80:35))continue;   // 乗り物の中は誤差が大きくなりやすいので、速いときは80mまで受け入れる
     if(busy.some(b=>ts>=b[0]&&ts<=b[1]))continue;
     const t=Math.round(ts/1000);let last=w?w.pts[w.pts.length-1]:null,brk=0;
     if(last&&t<=last[2])continue;
@@ -1852,11 +1908,11 @@ function ovAppend(rows,touched){
       const d=hav(last[0],last[1],lat,lon),dt=t-last[2];
       if(d/dt>70)continue;                               // 飛びすぎた点は捨てる
       const v=spd!=null&&spd>=0?spd:d/dt;
-      if(d<(v>7?30:5))continue;                          // 歩きは5m、乗り物は30mより近い点は間引く
+      if(d<(v>7||mot===2?30:5))continue;                          // 歩きは5m、乗り物は30mより近い点は間引く
       if(dt>90&&d>200)brk=1;                             // 記録が飛んだ所は線をつながない
     }
     if(!w){w={id:uid(),start:ts,end:ts,pts:[],ov:null,name:"",src:"auto"};walks.push(w)}
-    w.pts.push([+lat.toFixed(6),+lon.toFixed(6),t,brk]);w.end=ts;touched.add(w);
+    {const q=[+lat.toFixed(6),+lon.toFixed(6),t,brk];if(mot===0||mot===1||mot===2)q.push(mot);w.pts.push(q)}w.end=ts;touched.add(w);
   }
 }
 async function ovSync(manual){
