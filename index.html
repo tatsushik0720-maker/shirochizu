@@ -176,7 +176,7 @@ textarea.field{resize:none;height:84px;display:block}
 #cardBtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 #cardBtns .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.25);min-height:46px;padding:0 16px}
 #replay{position:fixed;inset:0;z-index:35;background:var(--mapbg);display:flex;flex-direction:column}
-#rpCanvas{flex:1;min-height:0;width:100%;display:block}
+#rpCanvas{flex:1;min-height:0;width:100%;display:block;touch-action:none!important}
 #rpBtns{flex:none;display:flex;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
 #rpTop{flex:none;height:calc(10px + env(safe-area-inset-top))}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:50;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow)}
@@ -1583,36 +1583,75 @@ $("cDel").onclick=async()=>{
 
 /* ===== 再生と動画 ===== */
 const RP={raf:0,rec:null,chunks:[],blob:null,ext:"mp4",view:null,list:[],total:0,t0:0,dur:0};
+// これまでの記録を、古い順に線が伸びていく形で見せる。only を渡すと、その記録だけを再生する。
+// 地図は、いま描いている記録が画面に収まるように自動で追いかける。指で動かしたら、追いかけるのをやめる
 function openReplay(only){
   if(!walks.length){toast("まだ記録がありません");return}
   $("replay").hidden=false;
   requestAnimationFrame(()=>{
-    const c=$("rpCanvas"),w=c.clientWidth,h=c.clientHeight;
-    // いま地図に出している範囲に記録があればそこを、なければ最後の記録のまわりを再生する
-    const V=curView(),mw=vm.clientWidth||w,mh=vm.clientHeight||h,sc=256*Math.pow(2,V.z),x0=V.cx-mw/2/sc,x1=V.cx+mw/2/sc,y0=V.cy-mh/2/sc,y1=V.cy+mh/2/sc;
-    let list=walks.filter(k=>!(k._bb[2]<x0||k._bb[0]>x1||k._bb[3]<y0||k._bb[1]>y1)),view={cx:V.cx,cy:V.cy,z:V.z};
-    if(!list.length){const l=walks[walks.length-1];view=fitView(l._bb,w,h,50);view.z=Math.min(view.z,15.5);const s2=256*Math.pow(2,view.z),a0=view.cx-w/2/s2,a1=view.cx+w/2/s2,b0=view.cy-h/2/s2,b1=view.cy+h/2/s2;list=walks.filter(k=>!(k._bb[2]<a0||k._bb[0]>a1||k._bb[3]<b0||k._bb[1]>b1))}
-    if(Array.isArray(only)&&only.length){const bb=bbOf(only);list=only.slice().sort((a,b)=>a.start-b.start);view=fitView(bb,w,h,46)}
-    RP.view=view;RP.list=list;RP.total=list.reduce((a,k)=>a+k._n,0);RP.dur=clamp(5+list.length*.9,7,32)*1000;
+    const list=(Array.isArray(only)&&only.length?only:walks).slice().sort((x,y)=>x.start-y.start);
+    // 点の少ない記録が一瞬で終わらないように、どの記録にも全体の2%ぶんの時間は割り当てる
+    const total=list.reduce((n,k)=>n+k._n,0),wt=list.map(k=>Math.max(k._n,total*.02)),sum=wt.reduce((x,y)=>x+y,0);
+    RP.list=list;RP.total=total;RP.wt=wt;RP.sum=sum;RP.dur=clamp(4+list.length*1.2,8,60)*1000;
     playReplay();
   });
+}
+// 進み具合（0〜1）から、いま描いている記録の番号と、ここまでに描く点の数を出す
+function replayAt(e){
+  let acc=0,pts=0;const want=e*RP.sum;
+  for(let i=0;i<RP.list.length;i++){
+    if(want<=acc+RP.wt[i]||i===RP.list.length-1){const f=clamp((want-acc)/RP.wt[i],0,1);return{idx:i,budget:pts+Math.max(2,Math.round(RP.list[i]._n*f))}}
+    acc+=RP.wt[i];pts+=RP.list[i]._n;
+  }
+  return{idx:0,budget:2};
 }
 function playReplay(){
   cancelAnimationFrame(RP.raf);stopVideo(true);RP.blob=null;$("rpSave").hidden=true;
   const c=$("rpCanvas");const d=Math.min(window.devicePixelRatio||1,2);c.width=Math.round(c.clientWidth*d/2)*2;c.height=Math.round(c.clientHeight*d/2)*2;
-  startVideo(c);RP.t0=performance.now();
   const g=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight;
+  const fit=bb=>{const v=fitView(bb,w,h,64);v.z=Math.min(v.z,16.5);return v};
+  RP.view=fit(RP.list[0]._bb);RP.auto=true;RP.done=false;
+  startVideo(c);RP.t0=performance.now();let prev=RP.t0;
   const frame=now=>{
-    const t=clamp((now-RP.t0)/RP.dur,0,1),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    const t=clamp((now-RP.t0)/RP.dur,0,1),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,at=replayAt(e),curW=RP.list[at.idx];
+    // 追いかける先：描いている記録が収まる範囲。最後まで描いたら、全部が収まる範囲
+    if(RP.auto){
+      const tg=t>=1?fit(bbOf(RP.list)):fit(curW._bb),k=1-Math.exp(-(now-prev)/260),v=RP.view;
+      v.cx+=(tg.cx-v.cx)*k;v.cy+=(tg.cy-v.cy)*k;v.z+=(tg.z-v.z)*k;
+    }
+    prev=now;
     g.setTransform(c.width/w,0,0,c.height/h,0,0);g.fillStyle=MAPBG;g.fillRect(0,0,w,h);
-    const last=drawTracks(g,w,h,RP.view,RP.list,Math.max(2,Math.round(RP.total*e)));
-    let nd=0,cnt=0;for(const k of RP.list){cnt++;nd+=k._nd;if(k===last)break}
-    g.fillStyle=INK;g.textBaseline="top";g.font="800 20px -apple-system,'Hiragino Sans',sans-serif";g.fillText(last?fmtDay(last.start):"",16,16);
-    g.font="600 14px -apple-system,'Hiragino Sans',sans-serif";g.fillStyle=SUBC;g.fillText(cnt+" 回目　開拓 "+fmtDistT(nd),16,44);
+    drawTracks(g,w,h,RP.view,RP.list,t>=1?Infinity:at.budget);
+    let nd=0;for(let i=0;i<=at.idx;i++)nd+=RP.list[i]._nd;
+    g.fillStyle=INK;g.textBaseline="top";g.font="800 20px -apple-system,'Hiragino Sans',sans-serif";g.fillText(fmtDay(curW.start),16,16);
+    g.font="600 14px -apple-system,'Hiragino Sans',sans-serif";g.fillStyle=SUBC;g.fillText((at.idx+1)+" / "+RP.list.length+" 回目　開拓 "+fmtDistT(nd),16,44);
     g.textAlign="right";g.textBaseline="bottom";g.font="800 14px -apple-system,'Hiragino Sans',sans-serif";g.fillText("しろちず",w-14,h-12);g.textAlign="left";
-    if(t<1)RP.raf=requestAnimationFrame(frame);else setTimeout(()=>stopVideo(false),700);
+    if(t>=1&&!RP.done){RP.done=true;setTimeout(()=>stopVideo(false),1600)}
+    RP.raf=requestAnimationFrame(frame);   // 終わったあとも、指で動かせるように描き続ける
   };
   RP.raf=requestAnimationFrame(frame);
+}
+// 再生の地図を指で動かす（1本で移動、2本で拡大）。動かしたら自動で追いかけるのをやめる
+(function(){
+  const c=$("rpCanvas"),ps=new Map();
+  c.addEventListener("pointerdown",e=>{try{c.setPointerCapture(e.pointerId)}catch(_){}ps.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+  c.addEventListener("pointermove",e=>{
+    const p=ps.get(e.pointerId),v=RP.view;if(!p||!v)return;
+    const sc=256*Math.pow(2,v.z),r=c.getBoundingClientRect();
+    if(ps.size===1){v.cx=clamp(v.cx-(e.clientX-p.x)/sc,0,1);v.cy=clamp(v.cy-(e.clientY-p.y)/sc,0,1);RP.auto=false}
+    else if(ps.size===2){
+      const o=[...ps.entries()].find(x=>x[0]!==e.pointerId)[1],d0=Math.hypot(p.x-o.x,p.y-o.y),d1=Math.hypot(e.clientX-o.x,e.clientY-o.y);
+      if(d0>10&&d1>10)replayZoom(Math.log2(d1/d0),(e.clientX+o.x)/2-r.left,(e.clientY+o.y)/2-r.top);
+    }
+    p.x=e.clientX;p.y=e.clientY;
+  });
+  const end=e=>ps.delete(e.pointerId);
+  c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
+  c.addEventListener("wheel",e=>{e.preventDefault();const r=c.getBoundingClientRect();replayZoom(-e.deltaY/300,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+})();
+function replayZoom(dz,x,y){
+  const c=$("rpCanvas"),v=RP.view;if(!v)return;const w=c.clientWidth,h=c.clientHeight,sc=256*Math.pow(2,v.z),wx=v.cx+(x-w/2)/sc,wy=v.cy+(y-h/2)/sc;
+  v.z=clamp(v.z+dz,3,19);const s2=256*Math.pow(2,v.z);v.cx=clamp(wx-(x-w/2)/s2,0,1);v.cy=clamp(wy-(y-h/2)/s2,0,1);RP.auto=false;
 }
 function startVideo(c){
   RP.rec=null;RP.chunks=[];
