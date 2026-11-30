@@ -181,6 +181,7 @@ textarea.field{resize:none;height:84px;display:block}
 #rpCanvas{touch-action:none!important}
 #rpMapBtn{position:absolute;right:12px;top:12px;z-index:2}
 #rpBtns{flex:none;display:flex;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+#rpBtns .btn{padding:0 8px;font-size:14px;white-space:nowrap}
 #rpTop{flex:none;height:calc(10px + env(safe-area-inset-top))}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:50;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow)}
 #toast span{flex:1}
@@ -374,7 +375,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
   <div id="rpBtns">
     <button class="btn wide" id="rpClose">閉じる</button>
     <button class="btn wide" id="rpAgain">もう一度</button>
-    <button class="btn main wide" id="rpSave" hidden>動画を保存</button>
+    <button class="btn main wide" id="rpSave">動画を作る</button>
   </div>
 </div>
 
@@ -1591,13 +1592,14 @@ $("cDel").onclick=async()=>{
 /* ===== 再生と動画 ===== */
 const RP={raf:0,rec:null,chunks:[],blob:null,ext:"mp4",view:null,list:[],total:0,t0:0,dur:0};
 let rpMap=null;
-function rpMapOpen(){
-  rpMapClose();$("rpMapBtn").classList.toggle("on",!!S.rpMap);
+function rpMapOpen(keep){
+  rpMapClose();$("rpMapBtn").classList.toggle("on",!!S.rpMap);RP.keep=!!keep;RP.sent=null;
   if(!S.rpMap||!navigator.onLine)return;
   try{
-    const C=isDark()?PAL.dark:PAL.light;
-    rpMap=new maplibregl.Map({container:"rpMap",center:[137.6,36.6],zoom:4,interactive:false,attributionControl:false,fadeDuration:0,preserveDrawingBuffer:true,canvasContextAttributes:{preserveDrawingBuffer:true},
-      style:{version:8,glyphs:GLYPHS,sources:{omt:{type:"vector",url:"https://tiles.openfreemap.org/planet"}},layers:baseLayers(C,false).concat(labelLayers(C))}});
+    const C=isDark()?PAL.dark:PAL.light,opt={container:"rpMap",center:[137.6,36.6],zoom:4,interactive:false,attributionControl:false,fadeDuration:0,pixelRatio:Math.min(window.devicePixelRatio||1,1.5),
+      style:{version:8,glyphs:GLYPHS,sources:{omt:{type:"vector",url:"https://tiles.openfreemap.org/planet"}},layers:baseLayers(C,false).concat(labelLayers(C).filter(l=>l.id!=="lb-poi"&&l.id!=="lb-road"))}};
+    if(keep){opt.preserveDrawingBuffer=true;opt.canvasContextAttributes={preserveDrawingBuffer:true}}
+    rpMap=new maplibregl.Map(opt);
     rpMap.on("styleimagemissing",poiImgOn(rpMap));rpMap.on("error",()=>{});
   }catch(e){rpMap=null}
 }
@@ -1608,7 +1610,7 @@ function openReplay(only){
   if(!walks.length){toast("まだ記録がありません");return}
   $("replay").hidden=false;
   requestAnimationFrame(()=>{
-    rpMapOpen();
+    rpMapOpen(false);
     const list=(Array.isArray(only)&&only.length?only:walks).slice().sort((x,y)=>x.start-y.start);
     // 点の少ない記録が一瞬で終わらないように、どの記録にも全体の2%ぶんの時間は割り当てる
     const total=list.reduce((n,k)=>n+k._n,0),wt=list.map(k=>Math.max(k._n,total*.02)),sum=wt.reduce((x,y)=>x+y,0);
@@ -1625,40 +1627,56 @@ function replayAt(e){
   }
   return{idx:0,budget:2};
 }
-function playReplay(){
-  cancelAnimationFrame(RP.raf);stopVideo(true);RP.blob=null;$("rpSave").hidden=true;
-  const c=$("rpCanvas");const d=Math.min(window.devicePixelRatio||1,2);c.width=Math.round(c.clientWidth*d/2)*2;c.height=Math.round(c.clientHeight*d/2)*2;
+// record が true のときだけ動画を作る。見るだけのときは、地図をそのまま見せて、その上に線だけを描く（軽い）
+function playReplay(record){
+  record=record===true;
+  cancelAnimationFrame(RP.raf);clearTimeout(RP.wait);stopVideo(true);RP.blob=null;RP.recOn=record;
+  $("rpSave").textContent=record?"作っています…":"動画を作る";
+  if(S.rpMap&&navigator.onLine&&(!rpMap||RP.keep!==record)){rpMapOpen(record)}
+  const c=$("rpCanvas"),d=Math.min(window.devicePixelRatio||1,record?1.5:2);c.width=Math.round(c.clientWidth*d/2)*2;c.height=Math.round(c.clientHeight*d/2)*2;
   const g=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight;
   const fit=bb=>{const v=fitView(bb,w,h,64);v.z=Math.min(v.z,16.5);return v};
-  RP.view=fit(RP.list[0]._bb);RP.auto=true;RP.done=false;
-  startVideo(c);RP.t0=performance.now();let prev=RP.t0;
+  RP.view=fit(RP.list[0]._bb);RP.auto=true;RP.done=false;RP.sent=null;
+  let prev=0,lastKey="";
+  const syncMap=()=>{
+    if(!rpMap)return;const v=RP.view,q=RP.sent,sc=256*Math.pow(2,v.z);
+    if(q&&Math.abs(q.cx-v.cx)*sc<.25&&Math.abs(q.cy-v.cy)*sc<.25&&Math.abs(q.z-v.z)<.0015)return;   // ほとんど動いていなければ、地図は描き直さない
+    try{rpMap.jumpTo({center:[LON(v.cx),LAT(v.cy)],zoom:clamp(v.z-1,0,22)});RP.sent={cx:v.cx,cy:v.cy,z:v.z}}catch(_){}
+  };
   const frame=now=>{
     const t=clamp((now-RP.t0)/RP.dur,0,1),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,at=replayAt(e),curW=RP.list[at.idx];
     // 追いかける先：描いている記録が収まる範囲。最後まで描いたら、全部が収まる範囲
     if(RP.auto){
-      const tg=t>=1?fit(bbOf(RP.list)):fit(curW._bb),k=1-Math.exp(-(now-prev)/260),v=RP.view;
-      v.cx+=(tg.cx-v.cx)*k;v.cy+=(tg.cy-v.cy)*k;v.z+=(tg.z-v.z)*k;
+      const tg=t>=1?fit(bbOf(RP.list)):fit(curW._bb),k=1-Math.exp(-(now-prev)/260),v=RP.view,sc=256*Math.pow(2,v.z);
+      if(Math.abs(tg.cx-v.cx)*sc<.3&&Math.abs(tg.cy-v.cy)*sc<.3&&Math.abs(tg.z-v.z)<.002){v.cx=tg.cx;v.cy=tg.cy;v.z=tg.z}
+      else{v.cx+=(tg.cx-v.cx)*k;v.cy+=(tg.cy-v.cy)*k;v.z+=(tg.z-v.z)*k}
     }
     prev=now;
-    g.setTransform(c.width/w,0,0,c.height/h,0,0);g.fillStyle=MAPBG;g.fillRect(0,0,w,h);
-    // 地図を出すときは、同じ位置と拡大に合わせた地図の絵を下に敷く（動画にも一緒に入る）
-    let onMap=false;
-    if(rpMap){try{rpMap.jumpTo({center:[LON(RP.view.cx),LAT(RP.view.cy)],zoom:clamp(RP.view.z-1,0,22)});g.drawImage(rpMap.getCanvas(),0,0,w,h);onMap=true}catch(_){}}
-    drawTracks(g,w,h,RP.view,RP.list,t>=1?Infinity:at.budget,onMap?Math.max(3.5,widthAt(RP.view)):0);
-    if(onMap){
-      g.globalAlpha=.86;g.fillStyle=MAPBG;g.beginPath();if(g.roundRect)g.roundRect(8,8,226,62,14);else g.rect(8,8,226,62);g.fill();g.globalAlpha=1;
-      g.font="500 9px -apple-system,'Hiragino Sans',sans-serif";g.textBaseline="bottom";g.textAlign="left";
-      const cr="© OpenFreeMap © OpenMapTiles © OpenStreetMap",tw=g.measureText(cr).width;
-      g.globalAlpha=.8;g.fillStyle=MAPBG;g.fillRect(6,h-20,tw+10,14);g.globalAlpha=1;g.fillStyle=SUBC;g.fillText(cr,11,h-8);
+    const budget=t>=1?Infinity:at.budget,v=RP.view,rec=RP.recOn,key=v.cx+"|"+v.cy+"|"+v.z+"|"+budget+"|"+at.idx+"|"+!!rpMap+"|"+rec;
+    if(key!==lastKey||rec){   // 何も変わっていないコマは描かない
+      lastKey=key;syncMap();
+      g.setTransform(c.width/w,0,0,c.height/h,0,0);
+      let onMap=!!rpMap;
+      if(rec||!onMap){g.fillStyle=MAPBG;g.fillRect(0,0,w,h)}else g.clearRect(0,0,w,h);          // 見るだけのときは透かして、下の地図をそのまま見せる
+      if(rec&&onMap){try{g.drawImage(rpMap.getCanvas(),0,0,w,h)}catch(_){onMap=false}}           // 動画にするときだけ、地図の絵を写し取る
+      drawTracks(g,w,h,v,RP.list,budget,onMap?Math.max(3.5,widthAt(v)):0);
+      if(onMap){
+        g.globalAlpha=.86;g.fillStyle=MAPBG;g.beginPath();if(g.roundRect)g.roundRect(8,8,226,62,14);else g.rect(8,8,226,62);g.fill();g.globalAlpha=1;
+        g.font="500 9px -apple-system,'Hiragino Sans',sans-serif";g.textBaseline="bottom";g.textAlign="left";
+        const cr="© OpenFreeMap © OpenMapTiles © OpenStreetMap",tw=g.measureText(cr).width;
+        g.globalAlpha=.8;g.fillStyle=MAPBG;g.fillRect(6,h-20,tw+10,14);g.globalAlpha=1;g.fillStyle=SUBC;g.fillText(cr,11,h-8);
+      }
+      let nd=0;for(let i=0;i<=at.idx;i++)nd+=RP.list[i]._nd;
+      g.fillStyle=INK;g.textBaseline="top";g.font="800 20px -apple-system,'Hiragino Sans',sans-serif";g.fillText(fmtDay(curW.start),16,16);
+      g.font="600 14px -apple-system,'Hiragino Sans',sans-serif";g.fillStyle=SUBC;g.fillText((at.idx+1)+" / "+RP.list.length+" 回目　開拓 "+fmtDistT(nd),16,44);
+      g.textAlign="right";g.textBaseline="bottom";g.font="800 14px -apple-system,'Hiragino Sans',sans-serif";g.fillText("しろちず",w-14,h-12);g.textAlign="left";
     }
-    let nd=0;for(let i=0;i<=at.idx;i++)nd+=RP.list[i]._nd;
-    g.fillStyle=INK;g.textBaseline="top";g.font="800 20px -apple-system,'Hiragino Sans',sans-serif";g.fillText(fmtDay(curW.start),16,16);
-    g.font="600 14px -apple-system,'Hiragino Sans',sans-serif";g.fillStyle=SUBC;g.fillText((at.idx+1)+" / "+RP.list.length+" 回目　開拓 "+fmtDistT(nd),16,44);
-    g.textAlign="right";g.textBaseline="bottom";g.font="800 14px -apple-system,'Hiragino Sans',sans-serif";g.fillText("しろちず",w-14,h-12);g.textAlign="left";
-    if(t>=1&&!RP.done){RP.done=true;setTimeout(()=>stopVideo(false),1600)}
-    RP.raf=requestAnimationFrame(frame);   // 終わったあとも、指で動かせるように描き続ける
+    if(t>=1&&!RP.done){RP.done=true;if(rec)setTimeout(()=>{stopVideo(false);RP.recOn=false},1600)}
+    RP.raf=requestAnimationFrame(frame);   // 終わったあとも、指で動かせるように回し続ける
   };
-  RP.raf=requestAnimationFrame(frame);
+  const go=()=>{if(record)startVideo(c);RP.t0=performance.now();prev=RP.t0;RP.raf=requestAnimationFrame(frame)};
+  // 動画を作るときは、地図を作り直した直後なので、少し待ってから始める
+  if(record&&rpMap)RP.wait=setTimeout(go,1200);else go();
 }
 // 再生の地図を指で動かす（1本で移動、2本で拡大）。動かしたら自動で追いかけるのをやめる
 (function(){
@@ -1689,16 +1707,16 @@ function startVideo(c){
     const types=["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"],type=types.find(t=>MediaRecorder.isTypeSupported(t));if(!type)return;
     const mr=new MediaRecorder(c.captureStream(30),{mimeType:type,videoBitsPerSecond:6e6});RP.ext=type.startsWith("video/mp4")?"mp4":"webm";
     mr.ondataavailable=e=>{if(e.data&&e.data.size)RP.chunks.push(e.data)};
-    mr.onstop=()=>{if(mr._drop||!RP.chunks.length)return;RP.blob=new Blob(RP.chunks,{type:type.split(";")[0]});$("rpSave").hidden=false};
+    mr.onstop=()=>{if(mr._drop||!RP.chunks.length)return;RP.blob=new Blob(RP.chunks,{type:type.split(";")[0]});$("rpSave").textContent="動画を保存"};
     mr.start();RP.rec=mr;
   }catch(e){RP.rec=null}
 }
 function stopVideo(drop){const mr=RP.rec;RP.rec=null;if(mr&&mr.state!=="inactive"){mr._drop=drop;try{mr.stop()}catch(e){}}}
-$("rpAgain").onclick=playReplay;
-$("rpClose").onclick=()=>{cancelAnimationFrame(RP.raf);stopVideo(true);RP.blob=null;rpMapClose();$("replay").hidden=true};
-$("rpMapBtn").onclick=()=>{S.rpMap=!S.rpMap;saveS();if(S.rpMap&&!navigator.onLine)toast("地図は通信がつながっているときに出ます");rpMapOpen()};
+$("rpAgain").onclick=()=>playReplay(false);
+$("rpClose").onclick=()=>{cancelAnimationFrame(RP.raf);clearTimeout(RP.wait);stopVideo(true);RP.recOn=false;RP.blob=null;rpMapClose();$("replay").hidden=true};
+$("rpMapBtn").onclick=()=>{S.rpMap=!S.rpMap;saveS();if(S.rpMap&&!navigator.onLine)toast("地図は通信がつながっているときに出ます");rpMapOpen(RP.recOn)};
 $("rpSave").onclick=async()=>{
-  if(!RP.blob)return;const name="shirochizu."+RP.ext;
+  if(RP.recOn)return;if(!RP.blob){if(!window.MediaRecorder){toast("この端末では動画を作れません。画面収録を使ってください");return}playReplay(true);return}const name="shirochizu."+RP.ext;
   try{const f=new File([RP.blob],name,{type:RP.blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name==="AbortError")return}
   const a=document.createElement("a");a.href=URL.createObjectURL(RP.blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
 };
