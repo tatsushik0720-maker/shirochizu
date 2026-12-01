@@ -183,6 +183,13 @@ textarea.field{resize:none;height:84px;display:block}
 #rpBtns{flex:none;display:flex;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
 #rpBtns .btn{padding:0 8px;font-size:14px;white-space:nowrap}
 #rpTop{flex:none;height:calc(10px + env(safe-area-inset-top))}
+#rpDays{flex:none;display:flex;align-items:center;gap:8px;padding:4px 12px 10px;background:var(--mapbg)}
+#rpDays[hidden]{display:none}
+#rpDays .btn{min-height:40px;padding:0 12px;font-size:14px;white-space:nowrap}
+#rpDays .btn:disabled{opacity:.35}
+#rpDays .grow{flex:1;min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
+#rpDayLab{font-size:15px;color:var(--ink)}
+#rpAll{font:inherit;font-size:12px;color:var(--sub);background:none;border:0;padding:2px 8px;text-decoration:underline}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:50;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow)}
 #toast span{flex:1}
 #toast button{color:var(--bg);text-decoration:underline;font-weight:800;min-height:44px;padding:0 8px}
@@ -367,6 +374,7 @@ body{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;padding-top:env
 
 <div id="replay" hidden>
   <div id="rpTop"></div>
+  <div id="rpDays" hidden><button class="btn" id="rpPrev" aria-label="前の日">‹ 前の日</button><div class="grow"><b id="rpDayLab"></b><button id="rpAll" hidden>全部に戻す</button></div><button class="btn" id="rpNext" aria-label="次の日">次の日 ›</button></div>
   <div class="rpWrap">
     <div id="rpMap"></div>
     <canvas id="rpCanvas"></canvas>
@@ -3186,9 +3194,9 @@ function renderLog(){
     if(!days.length)h+='<div class="card" style="color:var(--sub);margin-top:10px">まだ記録がありません。</div>';
     else{
       h+='<div class="list" style="margin-top:10px">'+days.slice(0,dayLimit).map(d=>{const dt=new Date(d.t);
-        return'<div class="row"><div class="grow"><div class="t">'+dt.getFullYear()+"/"+(dt.getMonth()+1)+"/"+dt.getDate()+"（"+WD[dt.getDay()]+'）</div><div class="s">開拓 '+fmtDistT(d.nd)+"　歩数（推定） "+stepsOf(d.walk).toLocaleString()+' 歩</div></div><div class="t">'+fmtDistT(d.all)+"</div></div>"}).join("")+"</div>";
+        return'<button class="row" data-day="'+d.t+'"><div class="grow"><div class="t">'+dt.getFullYear()+"/"+(dt.getMonth()+1)+"/"+dt.getDate()+"（"+WD[dt.getDay()]+'）</div><div class="s">開拓 '+fmtDistT(d.nd)+"　歩数（推定） "+stepsOf(d.walk).toLocaleString()+' 歩</div></div><div style="text-align:right"><div class="t">'+fmtDistT(d.all)+'</div><div class="s">▶ 再生</div></div></button>'}).join("")+"</div>";
       if(days.length>dayLimit)h+='<div class="btnrow"><button class="btn wide" id="lgDayMore">もっと見る</button></div>';
-      h+='<div class="note">右の距離は、その日に動いた道の合計です（乗り物も含みます）。歩数は、徒歩の距離を歩幅（'+S.stride+'cm）で割った推定です。</div>';
+      h+='<div class="note">日を押すと、その日の記録を再生します。右の距離は、その日に動いた道の合計です（乗り物も含みます）。歩数は、徒歩の距離を歩幅（'+S.stride+'cm）で割った推定です。</div>';
     }
   }else{
   if(!walks.length)h+='<div class="card" style="color:var(--sub);margin-top:10px">まだ記録がありません。「地図」の「記録をはじめる」を押して歩くか、GPX ファイルを取り込んでください。</div>';
@@ -3202,6 +3210,7 @@ function renderLog(){
   const el=$("v-log");el.innerHTML=h;
   el.onclick=e=>{
     const r=e.target.closest("[data-w]");if(r){openWalk(r.dataset.w);return}
+    const dy=e.target.closest("[data-day]");if(dy){openReplay(null,+dy.dataset.day);return}
     const b=e.target.closest("button");if(!b)return;
     if(b.dataset.lt){logTab=b.dataset.lt;renderLog();return}
     if(b.id==="lgDayMore"){dayLimit+=30;renderLog();return}
@@ -3511,17 +3520,38 @@ function rpMapOpen(keep){
 function rpMapClose(){if(rpMap){try{rpMap.remove()}catch(e){}rpMap=null}}
 // これまでの記録を、古い順に線が伸びていく形で見せる。only を渡すと、その記録だけを再生する。
 // 地図は、いま描いている記録が画面に収まるように自動で追いかける。指で動かしたら、追いかけるのをやめる
-function openReplay(only){
+// day（その日の0時のミリ秒）を渡すと、その日の記録だけを再生する。画面の上の帯で、前の日・次の日・全部に切り替えられる
+function openReplay(only,day){
   if(!walks.length){toast("まだ記録がありません");return}
-  $("replay").hidden=false;
-  requestAnimationFrame(()=>{
-    rpMapOpen(false);
-    const list=(Array.isArray(only)&&only.length?only:walks).slice().sort((x,y)=>x.start-y.start);
-    // 点の少ない記録が一瞬で終わらないように、どの記録にも全体の2%ぶんの時間は割り当てる
-    const total=list.reduce((n,k)=>n+k._n,0),wt=list.map(k=>Math.max(k._n,total*.02)),sum=wt.reduce((x,y)=>x+y,0);
-    RP.list=list;RP.total=total;RP.wt=wt;RP.sum=sum;RP.dur=clamp(4+list.length*1.2,8,60)*1000;
-    playReplay();
-  });
+  const fixed=Array.isArray(only)&&only.length;   // 旅の再生のように、記録が決まっているとき。日の切り替えは出さない
+  RP.fixed=fixed?only:null;RP.day=!fixed&&day!=null?day:null;
+  if(RP.day!=null&&!rpDayWalks(RP.day).length){toast("この日の記録がありません");return}
+  $("replay").hidden=false;rpBar();
+  requestAnimationFrame(()=>{rpMapOpen(false);rpLoad()});
+}
+// 記録のある日（古い順）と、その日にかかっている記録
+function rpDayList(){return[...DAYS.values()].filter(d=>d.all>0&&rpDayWalks(d.t).length).map(d=>d.t).sort((a,b)=>a-b)}
+function rpDayWalks(t){return walks.filter(w=>w.start<t+86400000&&(w.end||w.start)>=t)}
+function rpLoad(){
+  const list=(RP.fixed||(RP.day!=null?rpDayWalks(RP.day):walks)).slice().sort((x,y)=>x.start-y.start);
+  // 点の少ない記録が一瞬で終わらないように、どの記録にも全体の2%ぶんの時間は割り当てる
+  const total=list.reduce((n,k)=>n+k._n,0),wt=list.map(k=>Math.max(k._n,total*.02)),sum=wt.reduce((x,y)=>x+y,0);
+  RP.list=list;RP.total=total;RP.wt=wt;RP.sum=sum;RP.dur=clamp(4+list.length*1.2,8,60)*1000;
+  playReplay();
+}
+function rpBar(){
+  const bar=$("rpDays");bar.hidden=!!RP.fixed;if(RP.fixed)return;
+  const ds=rpDayList(),i=RP.day==null?ds.length:ds.indexOf(RP.day),dt=RP.day==null?null:new Date(RP.day);
+  $("rpDayLab").textContent=dt?dt.getFullYear()+"/"+(dt.getMonth()+1)+"/"+dt.getDate()+"（"+WD[dt.getDay()]+"）":"これまで全部";
+  $("rpPrev").disabled=i<=0;$("rpNext").disabled=RP.day==null||i>=ds.length-1;$("rpAll").hidden=RP.day==null;
+}
+// 日を切り替える。step は -1（前の日）・1（次の日）・0（全部に戻す）
+function rpDayStep(step){
+  if(RP.recOn||RP.fixed)return;
+  const ds=rpDayList();if(!ds.length)return;
+  if(step===0)RP.day=null;
+  else{const i=RP.day==null?ds.length:ds.indexOf(RP.day),j=i+step;if(j<0||j>=ds.length)return;RP.day=ds[j]}
+  rpBar();rpLoad();
 }
 // 進み具合（0〜1）から、いま描いている記録の番号と、ここまでに描く点の数を出す
 function replayAt(e){
@@ -3672,6 +3702,7 @@ function startVideo(c){
 }
 function stopVideo(drop){const mr=RP.rec;RP.rec=null;if(mr&&mr.state!=="inactive"){mr._drop=drop;try{mr.stop()}catch(e){}}}
 $("rpAgain").onclick=()=>playReplay(false);
+$("rpPrev").onclick=()=>rpDayStep(-1);$("rpNext").onclick=()=>rpDayStep(1);$("rpAll").onclick=()=>rpDayStep(0);
 $("rpClose").onclick=()=>{cancelAnimationFrame(RP.raf);clearTimeout(RP.wait);stopVideo(true);RP.job=(RP.job||0)+1;RP.recOn=false;RP.blob=null;rpMapClose();$("replay").hidden=true};
 $("rpMapBtn").onclick=()=>{if(RP.recOn)return;S.rpMap=!S.rpMap;saveS();if(S.rpMap&&!navigator.onLine)toast("地図は通信がつながっているときに出ます");rpMapOpen(RP.recOn)};
 $("rpSave").onclick=async()=>{
@@ -3925,13 +3956,14 @@ function computeStays(){
 }
 function placeOf(lat,lon){let best=null,bd=1e9;for(const pl of places){const d=hav(lat,lon,pl.lat,pl.lon);if(d<=PLACE_R&&d<bd){bd=d;best=pl}}return best}
 const isSkipped=s=>S.skip.some(k=>hav(k[0],k[1],s.lat,s.lon)<=PLACE_R);
+const VISIT_GAP=3*3600000;   // 登録した場所を出てから、これより長くあいたら別の1回と数える（2026-12-01 に30分から3時間へ）
 // とどまった記録を、登録した場所に振り分ける。どこにも当たらないものは「候補」にまとめる
 function computePlaces(){
   for(const pl of places)pl._v=[];
   CANDS=[];
   for(const s of STAYS){
     const pl=placeOf(s.lat,s.lon);
-    if(pl){const v=pl._v,l=v[v.length-1];if(l&&s.t0-l.t1<30*60000)l.t1=Math.max(l.t1,s.t1);else v.push({t0:s.t0,t1:s.t1})}   // 30分以内に戻ったら同じ1回
+    if(pl){const v=pl._v,l=v[v.length-1];if(l&&s.t0-l.t1<VISIT_GAP)l.t1=Math.max(l.t1,s.t1);else v.push({t0:s.t0,t1:s.t1})}   // 出てから3時間以内に戻ったら同じ1回
     else if(!isSkipped(s)){let c=CANDS.find(c=>hav(c.lat,c.lon,s.lat,s.lon)<=PLACE_R);if(!c){c={lat:s.lat,lon:s.lon,stays:[]};CANDS.push(c)}c.stays.push(s)}
   }
   CANDS.sort((a,b)=>b.stays.length-a.stays.length);

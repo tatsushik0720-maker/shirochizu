@@ -1,5 +1,5 @@
 // 通信がなくても開けるようにするための仕組み
-const CACHE = 'app-f2ae1f-e972ca0c66-34292bb8';
+const CACHE = 'app-f2ae1f-661d2687f8-34292bb8';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png?v=34292bb8', './icon-192.png?v=34292bb8', './icon-512.png?v=34292bb8'];
 
 self.addEventListener('install', e => {
